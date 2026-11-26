@@ -10,7 +10,6 @@ import {
   MAX_INTERVAL,
   MAX_HISTORY,
   STUDY_DIR,
-  adjust,
   complete,
   finish,
   first,
@@ -104,7 +103,7 @@ await test('nextLadder：默认表 [1,2,4,7,15,30,60,120]，自定义间隔按�
   assert.equal(nextLadder(0), 1)
 })
 
-// ── 记录：first / complete / adjust / finish / restart / remove ─────────────
+// ── 记录：first / complete / finish / restart / remove ─────────────────────
 
 await test('first：记录落 .study/<页名>.json，明天第一次复习，history kind=first', () => {
   mkpage('学习/函数')
@@ -184,9 +183,9 @@ await test('complete(doneDate)：补勾按那天算；undo：记录回到这次�
   assert.equal(back.record.dueAt, addDays(TODAY, 1))
   assert.equal(back.record.lastReviewedAt, undefined)
   assert.deepEqual(back.record.history.map((h) => h.kind), ['first'])
-  // 之后又调整过：不允许撤（回滚会把后面的动作说得不明不白）
-  complete(root, rel)
-  adjust(root, rel, 5)
+  // 之后又重启过（非 review 动作）：不允许撤（回滚会把后面的动作说得不明不白）
+  finish(root, rel)
+  restart(root, rel, 'first')
   assert.throws(() => undo(root, rel))
   // 没复习过：没有可撤的
   const fresh = '学习/没复习过'
@@ -195,30 +194,13 @@ await test('complete(doneDate)：补勾按那天算；undo：记录回到这次�
   assert.throws(() => undo(root, fresh))
 })
 
-await test('complete/adjust：没标记过与已完成（done）都拒绝', () => {
+await test('complete：没标记过与已完成（done）都拒绝', () => {
   mkpage('学习/没标记')
   assert.throws(() => complete(root, '学习/没标记'))
-  assert.throws(() => adjust(root, '学习/没标记', 10))
   mkpage('学习/已结束')
   first(root, '学习/已结束')
   finish(root, '学习/已结束')
   assert.throws(() => complete(root, '学习/已结束'))
-  assert.throws(() => adjust(root, '学习/已结束', 10))
-})
-
-await test('adjust：只改间隔与 due、次数不变，history kind=adjust；1..3650 夹取', () => {
-  const before = get(root, '学习/函数')
-  assert.ok(before)
-  const st = adjust(root, '学习/函数', 30)
-  assert.equal(st.record.intervalDays, 30)
-  assert.equal(st.record.dueAt, addDays(TODAY, 30))
-  assert.equal(st.record.reps, before.record.reps) // 不算一次复习
-  const last = st.record.history.at(-1)
-  assert.equal(last.kind, 'adjust')
-  assert.equal(last.intervalDays, 30)
-  assert.equal(last.reps, before.record.reps)
-  assert.equal(adjust(root, '学习/函数', 0).record.intervalDays, 1)
-  assert.equal(adjust(root, '学习/函数', 3651).record.intervalDays, 3650)
 })
 
 await test('finish：status=done、due 清空、次数与历史保留；restart 两模式恢复', () => {
@@ -234,10 +216,15 @@ await test('finish：status=done、due 清空、次数与历史保留；restart 
   assert.equal(last.record.dueAt, addDays(TODAY, 3650))
   assert.equal(last.record.reps, 4) // 次数继续累计、不清零
   assert.equal(last.record.history.at(-1).kind, 'restart')
-  // 再完成一轮 → last 接着新间隔
-  adjust(root, '学习/函数', 7)
-  finish(root, '学习/函数')
-  const last7 = restart(root, '学习/函数', 'last')
+  // 再完成几轮 → 间隔按默认表升到 7，last 接着新间隔
+  const seven = '学习/七'
+  mkpage(seven)
+  first(root, seven)
+  complete(root, seven)
+  complete(root, seven)
+  assert.equal(complete(root, seven).record.intervalDays, 7)
+  finish(root, seven)
+  const last7 = restart(root, seven, 'last')
   assert.equal(last7.record.intervalDays, 7)
   // first：按第一次 1 天重来
   finish(root, '学习/函数')

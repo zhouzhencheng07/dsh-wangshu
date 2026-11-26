@@ -1296,9 +1296,9 @@ window.__ModuleLoader__.load({
 .dshk-vault-hittitle{font-size:12px;font-weight:600;color:var(--dsw-alias-label-primary)}
 .dshk-vault-hitsnippet{font-size:11px;color:var(--dsw-alias-label-tertiary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dshk-vault-rail{flex:none;width:150px;border-right:1px solid var(--dsw-alias-border-l2);overflow:auto;padding:4px 3px;display:flex;flex-direction:column}
-/* 知识库拆两半：目录树投进侧栏索引宿主（占满宽，无右缘线），编辑器投进右栏签；
-   position:relative 是给 .dshk-vault-toast 当定位祖先的——漏了它绝对定位就锚到
-   视口，提示飘在窗口底部正中，看着像没反应 */
+/* 知识库拆两半：目录树投进侧栏索引宿主（占满宽，无右缘线），编辑器投进右栏签。
+   提示条固定到视口（.dshk-vault-toast）：这一格在宿主侧栏里高过视口，
+   锚在本格底部就落到窗外面，点了没反应 */
 .dshk-vault-sidewrap{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;width:100%;position:relative}
 .dshk-vault-sidewrap .dshk-vault-rail{flex:1 1 auto;width:auto;border-right:none}
 /* 左轨细头部：当前空间名 */
@@ -1467,7 +1467,7 @@ body[data-ds-dark-theme] .dshk-codebox .hljs-deletion{color:#ffdcd7;background:r
 /* 数学公式（KaTeX 渲染结果 + 库未就绪时的原文回退） */
 .dshk-md .dshk-math{color:inherit}
 .dshk-md .dshk-math .katex-display{margin:.5em 0}
-.dshk-vault-toast{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);background:var(--dsw-alias-bg-layer-3);border:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-primary);font-size:12px;padding:6px 14px;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+.dshk-vault-toast{position:fixed;bottom:56px;left:50%;transform:translateX(-50%);z-index:1500;background:var(--dsw-alias-bg-layer-3);border:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-primary);font-size:12px;padding:6px 14px;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.18)}
 /* 阅读条按钮：目录/反链（页面级入口）。is-empty = 没内容可列时留位变灰，
    别让阅读条忽长忽短 */
 .dshk-vault-tbtn{appearance:none;border:1px solid transparent;background:none;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;line-height:1;min-width:24px;height:22px;padding:0 5px;border-radius:6px;cursor:pointer}
@@ -1825,6 +1825,8 @@ ellipsis，窄列只截字不破版 */
 .dshk-quiz-pages{max-height:240px;overflow:auto;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;padding:4px 10px;margin-top:6px}
 .dshk-quiz-prow{display:flex;align-items:center;gap:8px;padding:3px 0}
 .dshk-quiz-pgroup{display:flex;align-items:center;gap:8px;padding:7px 0 3px;border-top:1px solid var(--dsw-alias-border-l1);margin-top:5px;font-weight:600}
+.dshk-quiz-ptoggle{appearance:none;flex:none;border:0;background:none;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:10px;line-height:1;padding:3px 2px;width:16px;border-radius:4px;cursor:pointer}
+.dshk-quiz-ptoggle:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
 .dshk-quiz-pages>div:first-child>.dshk-quiz-pgroup{border-top:0;margin-top:0;padding-top:2px}
 .dshk-quiz-prows{padding-left:22px}
 .dshk-quiz-input{width:100%;box-sizing:border-box;appearance:none;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;padding:6px 8px;border-radius:6px}
@@ -1866,7 +1868,6 @@ ellipsis，窄列只截字不破版 */
 .dshk-quiz-math .katex{font-size:1.05em}
 /* 学习 / 复习：页条状态钮 + 学习记录浮层 + 知识集学习总览（记录在页面目录的 .study/）。
    浮层壳复用 .dshk-vault-modal*（VaultDialog），这里只补内容排版 */
-.dshk-study-line{font-size:12px;line-height:1.5;color:var(--dsw-alias-label-secondary);margin:4px 0}
 .dshk-study-head{display:flex;align-items:flex-start;gap:8px}
 .dshk-study-headmain{flex:1 1 auto;min-width:0}
 .dshk-study-status{font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary);margin:2px 0}
@@ -1880,10 +1881,6 @@ ellipsis，窄列只截字不破版 */
 .dshk-study-btns{display:flex;align-items:center;gap:6px}
 .dshk-study-danger{appearance:none;border:1px solid color-mix(in srgb,var(--dsw-alias-danger,#cd3131) 45%,transparent);background:none;color:var(--dsw-alias-danger,#cd3131);border-radius:6px;font:inherit;font-size:12px;line-height:1;padding:5px 10px;cursor:pointer}
 .dshk-study-danger:hover{background:color-mix(in srgb,var(--dsw-alias-danger,#cd3131) 12%,transparent)}
-.dshk-study-ladder{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 10px}
-.dshk-study-daybtn{appearance:none;border:1px solid var(--dsw-alias-border-l2);background:none;color:var(--dsw-alias-label-secondary);border-radius:6px;font:inherit;font-size:12px;line-height:1;padding:6px 10px;cursor:pointer}
-.dshk-study-daybtn:hover{background:var(--dsw-alias-interactive-bg-hover)}
-.dshk-study-daybtn.is-on{background:var(--dsw-alias-button-tool-bar-fill);color:var(--dsw-alias-brand-primary);border-color:var(--dsw-alias-brand-primary);font-weight:600}
 .dshk-study-choice{display:block;width:100%;text-align:left;margin-top:8px}
 .dshk-study-counts{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--dsw-alias-label-secondary)}
 .dshk-study-counts .is-over{color:var(--dsw-alias-danger,#cd3131);font-weight:600}
@@ -2709,8 +2706,8 @@ ellipsis，窄列只截字不破版 */
       qzMasteryState: "掌握状态",
       qzKinds: "题型",
       qzPerRound: "每轮题数",
-      qzPoolInfo: "共 {n} 题 · 每轮 {m} 题",
-      qzMasteryHint: "连对 {t} 次算掌握",
+      qzPoolInfo: "共 {n} 题",
+      qzMasteryHint: "掌握度达 {t} 算掌握",
       qzThreshold: "掌握阈值",
       qzThresholdMenu: "掌握阈值…",
       qzThresholdNote: "改动会按新阈值重判已掌握的题",
@@ -2731,6 +2728,7 @@ ellipsis，窄列只截字不破版 */
       qzAnswerIs: "答案：{a}",
       qzCorrectAnswerIs: "正确答案：{a}",
       qzStreakOf: "连对 {s} / {t}",
+      qzMasteryOf: "掌握度 {s} / {t}",
       qzMastered: "已掌握",
       qzShowExplain: "看解析",
       qzHideExplain: "收起解析",
@@ -2817,9 +2815,6 @@ ellipsis，窄列只截字不破版 */
       studyRemoveAsk: "这一页会退出学习计划，记录一并删除。",
       studyRemoveGo: "移出",
       studyRemoveDone: "已移出学习",
-      studyAdjust: "调整下次",
-      studyAdjustTitle: "调整下次间隔",
-      studyAdjustDone: "下次 {date}",
       studyComplete: "完成本次复习",
       studyCompleteTip: "按今天算一次复习：间隔升一档，下次从今天起算（提前、准点、逾期都一样）",
       studyCompleteDone: "第 {n} 次复习 · 下次 {date}",
@@ -2836,10 +2831,6 @@ ellipsis，窄列只截字不破版 */
       studyLoadFail: "学习数据读取失败",
       studyLoading: "载入中…",
       studyCancel: "取消",
-      studySave: "保存",
-      studyLadderDay: "{n} 天",
-      studyCustomDays: "自定义天数（1–3650）",
-      studyNextPreview: "下次：{date}",
       studySetTitle: "学习 · {name}",
       studySetDue: "待复习 {n}",
       studySetOver: "（逾期 {n}）",
@@ -2857,7 +2848,7 @@ ellipsis，窄列只截字不破版 */
       studyPageMissing: "找不到这一页（可能已被移动或删除）",
       studyEventTitle: "复习待办",
       studyEventDue: "截止 {date}",
-      studyEventHint: "完成本次复习或打开页面；调整间隔在页面学习记录里。",
+      studyEventHint: "完成本次复习或打开页面。",
       studyClose: "关闭",
       studyCompleteThis: "完成本次复习",
       schedReviewNext: "第 {n} 次复习 · 下次 {date}（{label}）",
@@ -3155,8 +3146,8 @@ ellipsis，窄列只截字不破版 */
       qzMasteryState: "Mastery",
       qzKinds: "Types",
       qzPerRound: "Questions per round",
-      qzPoolInfo: "{n} questions · {m} per round",
-      qzMasteryHint: "{t} in a row counts as mastered",
+      qzPoolInfo: "{n} questions",
+      qzMasteryHint: "Mastery at {t} counts as mastered",
       qzThreshold: "Mastery threshold",
       qzThresholdMenu: "Mastery threshold…",
       qzThresholdNote: "Mastery is re-judged with the new threshold",
@@ -3177,6 +3168,7 @@ ellipsis，窄列只截字不破版 */
       qzAnswerIs: "Answer: {a}",
       qzCorrectAnswerIs: "Correct answer: {a}",
       qzStreakOf: "streak {s} / {t}",
+      qzMasteryOf: "mastery {s} / {t}",
       qzMastered: "Mastered",
       qzShowExplain: "Explanation",
       qzHideExplain: "Hide explanation",
@@ -3263,9 +3255,6 @@ ellipsis，窄列只截字不破版 */
       studyRemoveAsk: "This page leaves the study plan; its record is deleted too.",
       studyRemoveGo: "Remove",
       studyRemoveDone: "Removed from study",
-      studyAdjust: "Adjust next",
-      studyAdjustTitle: "Adjust next interval",
-      studyAdjustDone: "Next {date}",
       studyComplete: "Finish this review",
       studyCompleteTip: "Count a review today: interval goes up one step and the next one starts today (early, on time, or late alike)",
       studyCompleteDone: "Review no. {n} · next {date}",
@@ -3282,10 +3271,6 @@ ellipsis，窄列只截字不破版 */
       studyLoadFail: "Failed to load study data",
       studyLoading: "Loading…",
       studyCancel: "Cancel",
-      studySave: "Save",
-      studyLadderDay: "{n} d",
-      studyCustomDays: "Custom days (1–3650)",
-      studyNextPreview: "Next: {date}",
       studySetTitle: "Study · {name}",
       studySetDue: "To review {n}",
       studySetOver: " ({n} overdue)",
@@ -3303,7 +3288,7 @@ ellipsis，窄列只截字不破版 */
       studyPageMissing: "Page not found (maybe moved or deleted)",
       studyEventTitle: "Review to-do",
       studyEventDue: "Due {date}",
-      studyEventHint: "Finish this review or open the page; adjust the interval in the page's study record.",
+      studyEventHint: "Finish this review or open the page.",
       studyClose: "Close",
       studyCompleteThis: "Finish this review",
       schedReviewNext: "Review no. {n} · next {date} ({label})",
@@ -4721,39 +4706,15 @@ ellipsis，窄列只截字不破版 */
         events,
       };
     }
-    /** 复习完成提示（勾完成 → 推进记录 → 下次日期）：带「调整 / 完成」两个快捷动作。
+    /** 复习完成提示（勾完成 → 推进记录 → 下次日期）：带「结束学习」快捷动作。
      *  8s 自动收归调用方；portal 到 body，不压在侧栏里。 */
-    function SchedReviewToast({ info, onAdjust, onFinish }) {
+    function SchedReviewToast({ info, onFinish }) {
       return jsxRuntime.jsxs("div", { className: "dshk-sched-rtoast", role: "status", children: [
         jsxRuntime.jsx("span", { className: "dshk-sched-rtoasttext", children:
           t("schedReviewNext").replace("{n}", String(info.reps)).replace("{date}", info.dueAt).replace("{label}", studyDueLabel(info.dueAt)) }),
-        jsxRuntime.jsxs("span", { className: "dshk-sched-rtoastacts", children: [
-          jsxRuntime.jsx("button", { type: "button", className: "dshk-sched-rtoastbtn", onClick: onAdjust, children: t("studyAdjust") }),
-          jsxRuntime.jsx(TipButton, { className: "dshk-sched-rtoastbtn is-ghost", side: "top", tip: t("studyFinishTip"), onClick: onFinish, children: t("studyFinish") }),
-        ] }),
+        jsxRuntime.jsx("span", { className: "dshk-sched-rtoastacts", children:
+          jsxRuntime.jsx(TipButton, { className: "dshk-sched-rtoastbtn is-ghost", side: "top", tip: t("studyFinishTip"), onClick: onFinish, children: t("studyFinish") }) }),
       ] });
-    }
-
-    /** 复习间隔调整（日程侧）：与页面学习记录里那一步同一张档位表，
-     *  保存即改记录（study-adjust 同步复习待办的截止日） */
-    function SchedStudyAdjustDialog({ rel, initial, onClose }) {
-      return jsxRuntime.jsx(VaultDialog, {
-        title: t("studyAdjustTitle"),
-        onClose,
-        children: jsxRuntime.jsx(StudyIntervalPicker, {
-          initial,
-          onCancel: onClose,
-          onSave: (days) => {
-            studyOp("/dsh-wangshu/vault/study-adjust", { rel, nextInterval: days })
-              .then((body) => {
-                const due = body && body.state && body.state.record ? String(body.state.record.dueAt ?? "") : "";
-                flashToast(t("studyAdjustDone").replace("{date}", due));
-                onClose();
-              })
-              .catch((e) => flashToast(t("studyOpFail").replace("{error}", e && e.message ? e.message : "?")));
-          },
-        }),
-      });
     }
 
     /** 复习待办指回的页面 rel（非空 = 复习待办，完成 / 撤回都走学习端点） */
@@ -4845,9 +4806,8 @@ ellipsis，窄列只截字不破版 */
       const [newOpen, setNewOpen] = react.useState(false);
       const [delArmId, setDelArmId] = react.useState(null);
       const [timerOpen, setTimerOpen] = react.useState(false);
-      // 学习侧：复习待办勾完的提示（带「调整 / 完成」）与它开出来的间隔浮层
-      const [reviewToast, setReviewToast] = react.useState(null); // { rel, reps, dueAt, intervalDays } | null
-      const [adjustInfo, setAdjustInfo] = react.useState(null); // { rel, initial } | null
+      // 学习侧：复习待办勾完的提示（带「结束学习」）
+      const [reviewToast, setReviewToast] = react.useState(null); // { rel, reps, dueAt } | null
       // 完成 / 逾届三选 / 取消完成：三件事互斥，共用一个浮层槽
       const [doneAsk, setDoneAsk] = react.useState(null); // { title, msg, ok, run } | null
       const [overdueAsk, setOverdueAsk] = react.useState(null); // { ev, due } | null
@@ -4906,7 +4866,6 @@ ellipsis，窄列只截字不破版 */
               rel: String(body.state.rel ?? rel),
               reps: Number(rec.reps) || 0,
               dueAt: String(rec.dueAt ?? ""),
-              intervalDays: Number(rec.intervalDays) > 0 ? Number(rec.intervalDays) : STUDY_LADDER[0],
             });
           })
           .catch((e) => flashToast(t("studyOpFail").replace("{error}", e && e.message ? e.message : "?")));
@@ -5173,16 +5132,11 @@ ellipsis，窄列只截字不破版 */
           ? null
           : reactDom.createPortal(jsxRuntime.jsx(SchedReviewToast, {
               info: reviewToast,
-              onAdjust: () => {
-                setReviewToast(null);
-                setAdjustInfo({ rel: reviewToast.rel, initial: reviewToast.intervalDays });
-              },
               onFinish: () => {
                 setReviewToast(null);
                 finishReview(reviewToast.rel);
               },
             }), document.body, "dshk-sched-review"),
-        adjustInfo === null ? null : jsxRuntime.jsx(SchedStudyAdjustDialog, { rel: adjustInfo.rel, initial: adjustInfo.initial, onClose: () => setAdjustInfo(null) }),
         // 完成 / 撤回 / 逾期三选：三件事互斥，一次只开一个浮层
         doneAsk === null ? null : jsxRuntime.jsx(SchedConfirm, { ask: doneAsk, onClose: () => setDoneAsk(null) }),
         undoAsk === null ? null : jsxRuntime.jsx(SchedConfirm, { ask: undoAsk, onClose: () => setUndoAsk(null) }),
@@ -10597,6 +10551,10 @@ ellipsis，窄列只截字不破版 */
     // 刷题只在会话内算连对，过关连对开局现填、不写 quiz-threshold。
 
     const QZ_KINDS = ["single", "multi", "judge", "blank"];
+    /** 测验的掌握阈值默认值（整库一份；改它按新阈值重判已掌握） */
+    const QZ_DEFAULT_THRESHOLD = 5;
+    /** 刷题的过关连对默认值（只这一次会话，不落库） */
+    const QZ_DRILL_THRESHOLD = 3;
     const QZ_LETTERS = "ABCDEFGHIJ";
     const qzLetterAt = (i) => QZ_LETTERS[i] ?? "?";
     const qzKindLabel = (kind) =>
@@ -10868,11 +10826,11 @@ ellipsis，窄列只截字不破版 */
         let alive = true;
         kitJson("/dsh-wangshu/vault/quiz-progress?dir=", undefined, (b) => !!b)
           .then((body) => {
-            const v = Math.min(Math.max(Math.round(Number(body?.threshold) || 3), 1), 20);
+            const v = Math.min(Math.max(Math.round(Number(body?.threshold) || QZ_DEFAULT_THRESHOLD), 1), 20);
             if (alive) setValue(v);
           })
           .catch(() => {
-            if (alive) setValue(3);
+            if (alive) setValue(QZ_DEFAULT_THRESHOLD);
           });
         return () => {
           alive = false;
@@ -11100,8 +11058,8 @@ ellipsis，窄列只截字不破版 */
       const [quizPerRound, setQuizPerRound] = react.useState(0);
       /** 刷题：会话内的池子与连对；null = 这次是测验 */
       const [drill, setDrill] = react.useState(null);
-      /** 刷题开局小对话框：{perRound, threshold}；null = 没开 */
-      const [drillAsk, setDrillAsk] = react.useState(null);
+      /** 开局小对话框：{mode: "quiz" | "drill", perRound, threshold}；null = 没开 */
+      const [setupAsk, setSetupAsk] = react.useState(null);
       // 阈值改过就重取范围数据（进展里的已掌握会按新阈值变化）
       const progressRev = useQzProgressRev();
       const [round, setRound] = react.useState(1);
@@ -11153,7 +11111,7 @@ ellipsis，窄列只截字不破版 */
           } catch (error) {
             if (!alive) return;
             setPages([]);
-            setProgress({ version: 1, threshold: 3, progress: {} });
+            setProgress({ version: 1, threshold: QZ_DEFAULT_THRESHOLD, progress: {} });
             flashToast(`${t("qzLoadFail")}：${error?.message ?? error}`);
           }
         };
@@ -11180,7 +11138,7 @@ ellipsis，窄列只截字不破版 */
       }, [rel, isPage, progressRev]);
 
       const progressMap = progress?.progress ?? {};
-      const threshold = progress?.threshold ?? 3;
+      const threshold = progress?.threshold ?? QZ_DEFAULT_THRESHOLD;
       const list = pages ?? [];
       const loading = pages === null || progress === null;
 
@@ -11355,7 +11313,7 @@ ellipsis，窄列只截字不破版 */
         const onKey = (e) => {
           if (e.key === "Escape") {
             // 浮层里还叠着对话框（刷题开局）时 Esc 归它，「编辑题目」是带未保存内容的输入面：都不整层关
-            if (stage === "edit" || drillAsk !== null) return;
+            if (stage === "edit" || setupAsk !== null) return;
             e.preventDefault();
             e.stopPropagation();
             qzClose();
@@ -11398,8 +11356,8 @@ ellipsis，窄列只截字不破版 */
           canEdit: true,
           pages: list,
           progress: progress,
-          drillAsk,
-          setDrillAsk,
+          setupAsk,
+          setSetupAsk,
           onStart: startQuiz,
           onDrill: startDrill,
           onEdit: (pageRel) => qzOpen({ kind: "page", path: joinRelPath(root, pageRel), title: pageRel.split("/").pop() ?? pageRel }),
@@ -11502,7 +11460,7 @@ ellipsis，窄列只截字不破版 */
                               : t("qzStreakOf").replace("{s}", String(checked.outcome.streak)).replace("{t}", String(drill.threshold))
                             : checked.outcome.mastered === true
                               ? t("qzMastered")
-                              : t("qzStreakOf").replace("{s}", String(checked.outcome.streak)).replace("{t}", String(threshold)),
+                              : t("qzMasteryOf").replace("{s}", String(checked.outcome.streak)).replace("{t}", String(threshold)),
                         })
                       : null,
                     q.explain ? jsxRuntime.jsx("button", { type: "button", className: "dshk-quiz-mini", onClick: () => setExplainOn((v) => !v), children: explainOn ? t("qzHideExplain") : t("qzShowExplain") }) : null,
@@ -11592,23 +11550,24 @@ ellipsis，窄列只截字不破版 */
       ] });
     }
     // ── 范围设置（测验 / 刷题两个入口）：页面入口锁一页；范围入口多一层页面勾选。
-    //   每轮题数就是切轮 / 每轮抽几道；掌握阈值只读（整库一份，改它按新阈值重判已掌握），
-    //   刷题的过关连对在开局对话框里现填、只这一次会话有效──
-    function VaultQuizScope({ isPage, canEdit, pages, progress, onStart, onDrill, onEdit, onClose, drillAsk, setDrillAsk }) {
+    //   每轮题数在点下入口后的开局对话框里现填（测验只问这一项；刷题再问过关连对），
+    //   掌握阈值只读（整库一份，改它按新阈值重判已掌握）──
+    function VaultQuizScope({ isPage, canEdit, pages, progress, onStart, onDrill, onEdit, onClose, setupAsk, setSetupAsk }) {
       const [status, setStatus] = react.useState("unmastered");
       const [kinds, setKinds] = react.useState(QZ_KINDS.slice());
       // null = 跟着页面清单走（新页立刻参与出题）；动过就以此为准
       const [picked, setPicked] = react.useState(null);
-      const [limit, setLimit] = react.useState(20);
+      // 目录默认折叠：展开过的目录才铺页面行（页面一多，平铺清单挑不出某一章）
+      const [openDirs, setOpenDirs] = react.useState([]);
       const list = pages ?? [];
       const progressMap = progress?.progress ?? {};
-      const threshold = progress?.threshold ?? 3;
+      const threshold = progress?.threshold ?? QZ_DEFAULT_THRESHOLD;
       const chosen = isPage === true || picked === null ? list : list.filter((p) => picked.includes(p.rel));
       const pool = qzFilterKinds(qzFilterStatus(qzQuestionsOf(chosen), status, progressMap), kinds);
       const total = qzStatOf(qzQuestionsOf(list), progressMap);
-      // 每轮题数的上限跟着筛选走：池子里只剩 2 道就显示 2（填过的数留着，池子变大再露出来）
+      // 每轮题数的上限跟着筛选走：池子里只剩 2 道就封顶 2
       const cap = Math.max(1, pool.length);
-      const perRound = Math.min(limit, pool.length);
+      const toggleDir = (dir) => setOpenDirs((ds) => (ds.includes(dir) ? ds.filter((d) => d !== dir) : ds.concat([dir])));
       const allPicked = picked !== null && picked.length === list.length;
       const seg = (options, value, onChange) =>
         jsxRuntime.jsx("span", { className: "dshk-quiz-seg", children: options.map((o) =>
@@ -11637,8 +11596,16 @@ ellipsis，窄列只截字不破版 */
                 const inGroup = picked === null ? g.pages.length : picked.filter((rel) => g.pages.some((x) => x.rel === rel)).length;
                 const allIn = inGroup === g.pages.length;
                 const someIn = inGroup > 0 && !allIn;
+                const open = openDirs.includes(g.dir);
                 return jsxRuntime.jsxs("div", { children: [
                   jsxRuntime.jsxs("div", { className: "dshk-quiz-pgroup", children: [
+                    jsxRuntime.jsx("button", {
+                      type: "button",
+                      className: "dshk-quiz-ptoggle",
+                      "aria-expanded": open,
+                      onClick: () => toggleDir(g.dir),
+                      children: open ? "▾" : "▸",
+                    }),
                     jsxRuntime.jsxs("label", { className: "dshk-quiz-chk", style: { flex: 1, minWidth: 0 }, children: [
                       jsxRuntime.jsx("input", {
                         type: "checkbox",
@@ -11655,7 +11622,7 @@ ellipsis，窄列只截字不破版 */
                     ] }),
                     jsxRuntime.jsx("span", { className: "dshk-quiz-sub", style: { flex: "none" }, children: t("qzPageStat").replace("{t}", String(gs.total)).replace("{m}", String(gs.mastered)) }),
                   ] }),
-                  jsxRuntime.jsx("div", { className: "dshk-quiz-prows", children: g.pages.map((p) => {
+                  open === false ? null : jsxRuntime.jsx("div", { className: "dshk-quiz-prows", children: g.pages.map((p) => {
                     const s = qzStatOf(qzQuestionsOf([p]), progressMap);
                     return jsxRuntime.jsxs("div", { className: "dshk-quiz-prow", children: [
                       chk(picked === null || picked.includes(p.rel), (on) => {
@@ -11684,33 +11651,22 @@ ellipsis，窄列只截字不破版 */
         jsxRuntime.jsx("div", { className: "dshk-quiz-row", children: QZ_KINDS.map((k) =>
           chk(kinds.includes(k), (on) => setKinds((ks) => (on === true ? (ks.includes(k) ? ks : ks.concat([k])) : ks.filter((x) => x !== k))), qzKindLabel(k)),
         ) }),
-        // 总题数由勾选与筛选决定；这里只决定一轮切几道、刷题每轮抽几道
-        jsxRuntime.jsxs("div", { children: [
-          jsxRuntime.jsx("div", { className: "dshk-quiz-label", children: t("qzPerRound") }),
-          jsxRuntime.jsx("input", {
-            className: "dshk-quiz-input dshk-quiz-num",
-            type: "number",
-            min: 1,
-            max: cap,
-            value: Math.min(limit, cap),
-            onChange: (e) => setLimit(Math.max(1, Number(e.target.value) || 1)),
-          }),
-        ] }),
         total.total === 0 ? jsxRuntime.jsx("div", { className: "dshk-quiz-hint", children: isPage === true ? t("qzEmptyPage") : t("qzEmptyScope") }) : null,
         jsxRuntime.jsxs("div", { className: "dshk-quiz-foot", children: [
-          jsxRuntime.jsx("span", { className: "dshk-quiz-sub", children: t("qzPoolInfo").replace("{n}", String(pool.length)).replace("{m}", String(perRound)) }),
+          jsxRuntime.jsx("span", { className: "dshk-quiz-sub", children: t("qzPoolInfo").replace("{n}", String(pool.length)) }),
           jsxRuntime.jsxs("div", { className: "dshk-quiz-foctr", children: [
             jsxRuntime.jsx("button", { type: "button", className: "dshk-btn-cancel", onClick: onClose, children: t("qzCancel") }),
-            jsxRuntime.jsx("button", { type: "button", className: "dshk-btn-cancel", disabled: pool.length === 0, onClick: () => setDrillAsk({ perRound: Math.max(1, perRound), threshold }), children: t("qzDrill") }),
-            jsxRuntime.jsx("button", { type: "button", className: "dshk-btn-primary", disabled: pool.length === 0, onClick: () => onStart(pool, perRound), children: t("qzQuiz") }),
+            // 两个入口都先问每轮题数：测验按它切轮（整池过完），刷题按它每轮抽；
+            // 刷题的过关连对只这一次会话有效，默认 3（测验的掌握阈值是整库一份）
+            jsxRuntime.jsx("button", { type: "button", className: "dshk-btn-cancel", disabled: pool.length === 0, onClick: () => setSetupAsk({ mode: "drill", perRound: Math.min(20, cap), threshold: QZ_DRILL_THRESHOLD }), children: t("qzDrill") }),
+            jsxRuntime.jsx("button", { type: "button", className: "dshk-btn-primary", disabled: pool.length === 0, onClick: () => setSetupAsk({ mode: "quiz", perRound: Math.min(20, cap) }), children: t("qzQuiz") }),
             // 掌握阈值只读：整库一份，改它要按新阈值重判已掌握，入口收在面板工具条 ⋯
             jsxRuntime.jsx("span", { className: "dshk-quiz-sub", style: { flex: "none", whiteSpace: "nowrap" }, children: t("qzMasteryHint").replace("{t}", String(threshold)) }),
           ] }),
         ] }),
-        // 刷题的阈值只对这一次会话生效（不落盘）：开局先问每轮题数与过关连对
-        drillAsk === null ? null : jsxRuntime.jsxs(VaultDialog, {
-          title: t("qzDrill"),
-          onClose: () => setDrillAsk(null),
+        setupAsk === null ? null : jsxRuntime.jsxs(VaultDialog, {
+          title: t(setupAsk.mode === "drill" ? "qzDrill" : "qzQuiz"),
+          onClose: () => setSetupAsk(null),
           children: [
             jsxRuntime.jsx("div", { className: "dshk-quiz-label", children: t("qzPerRound") }),
             jsxRuntime.jsx("input", {
@@ -11718,25 +11674,29 @@ ellipsis，窄列只截字不破版 */
               type: "number",
               min: 1,
               max: cap,
-              value: drillAsk.perRound,
-              onChange: (e) => setDrillAsk((d) => ({ ...d, perRound: e.target.value === "" ? 1 : Number(e.target.value) })),
+              value: setupAsk.perRound,
+              onChange: (e) => setSetupAsk((s) => ({ ...s, perRound: e.target.value === "" ? 1 : Number(e.target.value) })),
             }),
-            jsxRuntime.jsx("div", { className: "dshk-quiz-label", children: t("qzDrillPassStreak") }),
-            jsxRuntime.jsx("input", {
-              className: "dshk-quiz-input dshk-quiz-num",
-              type: "number",
-              min: 1,
-              max: 20,
-              value: drillAsk.threshold,
-              onChange: (e) => setDrillAsk((d) => ({ ...d, threshold: e.target.value === "" ? 1 : Number(e.target.value) })),
-            }),
+            setupAsk.mode === "quiz" ? null : jsxRuntime.jsxs(jsxRuntime.Fragment, { children: [
+              jsxRuntime.jsx("div", { className: "dshk-quiz-label", children: t("qzDrillPassStreak") }),
+              jsxRuntime.jsx("input", {
+                className: "dshk-quiz-input dshk-quiz-num",
+                type: "number",
+                min: 1,
+                max: 20,
+                value: setupAsk.threshold,
+                onChange: (e) => setSetupAsk((s) => ({ ...s, threshold: e.target.value === "" ? 1 : Number(e.target.value) })),
+              }),
+            ] }),
             jsxRuntime.jsxs("div", { className: "dshk-vault-modalfoot", children: [
-              jsxRuntime.jsx("button", { type: "button", className: "dshk-btn-cancel", onClick: () => setDrillAsk(null), children: t("qzCancel") }),
+              jsxRuntime.jsx("button", { type: "button", className: "dshk-btn-cancel", onClick: () => setSetupAsk(null), children: t("qzCancel") }),
               jsxRuntime.jsx("button", { type: "button", className: "dshk-btn-primary", onClick: () => {
-                const per = Math.min(Math.max(Math.round(Number(drillAsk.perRound) || 1), 1), cap);
-                const thr = Math.min(Math.max(Math.round(Number(drillAsk.threshold) || 1), 1), 20);
-                setDrillAsk(null);
-                onDrill(pool, per, thr);
+                const per = Math.min(Math.max(Math.round(Number(setupAsk.perRound) || 1), 1), cap);
+                const thr = Math.min(Math.max(Math.round(Number(setupAsk.threshold) || 1), 1), 20);
+                const mode = setupAsk.mode;
+                setSetupAsk(null);
+                if (mode === "drill") onDrill(pool, per, thr);
+                else onStart(pool, per);
               }, children: t("qzStart") }),
             ] }),
           ],
@@ -12155,41 +12115,6 @@ ellipsis，窄列只截字不破版 */
         openVaultPageAndDock(abs);
       });
     }
-    /** 间隔选择（页条学习记录浮层里的「调整下次」与日程复习提示里的「调整」共用）：
-     *  默认档位 + 自定义 1..3650 + 下次日期预览；保存动作归调用方。 */
-    function StudyIntervalPicker({ initial, onSave, onCancel }) {
-      const [days, setDays] = react.useState(() => {
-        const n = Math.floor(Number(initial));
-        return Number.isFinite(n) && n >= 1 ? Math.min(3650, n) : STUDY_LADDER[0];
-      });
-      return jsxRuntime.jsxs(jsxRuntime.Fragment, { children: [
-        jsxRuntime.jsx("div", { className: "dshk-study-line", children: t("studyCustomDays") }),
-        jsxRuntime.jsx("div", { className: "dshk-study-ladder", children: STUDY_LADDER.map((d) =>
-          jsxRuntime.jsx("button", {
-            type: "button",
-            className: "dshk-study-daybtn" + (days === d ? " is-on" : ""),
-            onClick: () => setDays(d),
-            children: t("studyLadderDay").replace("{n}", String(d)),
-          }, String(d)),
-        ) }),
-        jsxRuntime.jsx("input", {
-          type: "number",
-          min: 1,
-          max: 3650,
-          className: "dshk-vault-modalinput",
-          value: String(days),
-          onChange: (ev) => {
-            const n = Math.floor(Number(ev.target.value));
-            setDays(Number.isFinite(n) ? Math.min(3650, Math.max(1, n)) : 1);
-          },
-        }),
-        jsxRuntime.jsx("div", { className: "dshk-study-line", children: t("studyNextPreview").replace("{date}", studyDateAfter(days)) }),
-        jsxRuntime.jsxs("div", { className: "dshk-vault-modalfoot", children: [
-          jsxRuntime.jsx("button", { type: "button", className: "dshk-btn-cancel", onClick: onCancel, children: t("studyCancel") }),
-          jsxRuntime.jsx("button", { type: "button", className: "dshk-btn-save", onClick: () => onSave(days), children: t("studySave") }),
-        ] }),
-      ] });
-    }
     /** 学习浮层的壳：portal 到 body——页条是 sticky 层（自带层叠上下文），就地画
      *  fixed 遮罩会被压在正文下面；与测验浮层同一条投递口径 */
     function StudyDialog({ title, onClose, wide, children }) {
@@ -12197,13 +12122,14 @@ ellipsis，窄列只截字不破版 */
       return reactDom.createPortal(jsxRuntime.jsx(VaultDialog, { title, onClose, wide, children }), document.body, "dshk-study");
     }
 
-    /** 一页的学习记录浮层：当前状态 + 历史（倒序）+ 移出 / 调整 / 提前复习 / 完成 / 重启。
-     *  子步骤（调整间隔 / 重启 / 移出确认）在同一个浮层里换 mode——三层浮层叠着开时
-     *  Esc 会把三层一起关掉（三份 window 捕获相监听互相不挡），换内容没有这个问题。 */
+    /** 一页的学习记录浮层：当前状态 + 历史（倒序）+ 移出 / 完成 / 结束 / 重启。
+     *  子步骤（重启 / 移出确认）在同一个浮层里换 mode——三层浮层叠着开时
+     *  Esc 会把三层一起关掉（三份 window 捕获相监听互相不挡），换内容没有这个问题。
+     *  完成 / 结束点完就关浮层：结果由 toast 说清楚，不留在原地让人以为没点上。 */
     function VaultStudyRecordDialog({ rel, path, toast, onClose, onChanged }) {
       const say = typeof toast === "function" ? toast : flashToast;
       const [state, setState] = react.useState(null); // null = 载入中
-      const [mode, setMode] = react.useState("record"); // record | interval | restart | remove
+      const [mode, setMode] = react.useState("record"); // record | restart | remove
       react.useEffect(() => {
         let alive = true;
         studyFetchState(rel)
@@ -12237,14 +12163,7 @@ ellipsis，窄列只截字不破版 */
       const name = state !== null && typeof state.name === "string" && state.name !== "" ? state.name : pageBasename(path);
       let title = t("studyRecordTitle").replace("{name}", name);
       let body = null;
-      if (mode === "interval" && rec !== null && isDone === false) {
-        title = t("studyAdjustTitle");
-        body = jsxRuntime.jsx(StudyIntervalPicker, {
-          initial: rec.intervalDays,
-          onSave: (d) => run("/dsh-wangshu/vault/study-adjust", { rel, nextInterval: d }, (next) => say(t("studyAdjustDone").replace("{date}", String(next?.record?.dueAt ?? "")))),
-          onCancel: () => setMode("record"),
-        });
-      } else if (mode === "restart" && isDone === true) {
+      if (mode === "restart" && isDone === true) {
         title = t("studyRestartTitle");
         const restart = (m) => run("/dsh-wangshu/vault/study-restart", { rel, mode: m }, (next) => say(t("studyRestartDone").replace("{date}", String(next?.record?.dueAt ?? ""))));
         body = jsxRuntime.jsxs(jsxRuntime.Fragment, { children: [
@@ -12302,24 +12221,22 @@ ellipsis，窄列只截字不破版 */
             jsxRuntime.jsxs("div", { className: "dshk-study-btns", children: isDone
               ? [jsxRuntime.jsx("button", { type: "button", className: "dshk-btn-save", onClick: () => setMode("restart"), children: t("studyRestart") }, "restart")]
               : [
-                  jsxRuntime.jsx("button", {
-                    type: "button",
-                    className: "dshk-btn-cancel",
-                    onClick: () => setMode("interval"),
-                    children: t("studyAdjust"),
-                  }, "adjust"),
                   jsxRuntime.jsx(TipButton, {
                     className: "dshk-btn-cancel",
                     tip: t("studyCompleteTip"),
                     onClick: () => run("/dsh-wangshu/vault/study-complete", { rel }, (next) => {
                       say(t("studyCompleteDone").replace("{n}", String(next?.record?.reps ?? 0)).replace("{date}", String(next?.record?.dueAt ?? "")));
+                      onClose();
                     }),
                     children: t("studyComplete"),
                   }, "complete"),
                   jsxRuntime.jsx(TipButton, {
                     className: "dshk-btn-save",
                     tip: t("studyFinishTip"),
-                    onClick: () => run("/dsh-wangshu/vault/study-finish", { rel }, () => say(t("studyFinishDone"))),
+                    onClick: () => run("/dsh-wangshu/vault/study-finish", { rel }, () => {
+                      say(t("studyFinishDone"));
+                      onClose();
+                    }),
                     children: t("studyFinish"),
                   }, "finish"),
                 ] }),
@@ -12560,7 +12477,6 @@ ellipsis，窄列只截字不破版 */
     exports.vaultPagePathOfRel = vaultPagePathOfRel;
     exports.studyPageAbs = studyPageAbs;
     exports.openStudyPage = openStudyPage;
-    exports.StudyIntervalPicker = StudyIntervalPicker;
     exports.StudyDialog = StudyDialog;
     exports.VaultStudyEntry = VaultStudyEntry;
     exports.VaultStudyRecordDialog = VaultStudyRecordDialog;
@@ -12632,7 +12548,6 @@ ellipsis，窄列只截字不破版 */
     exports.SchedConfirm = SchedConfirm;
     exports.SchedOverdueAsk = SchedOverdueAsk;
     exports.SchedDayMore = SchedDayMore;
-    exports.SchedStudyAdjustDialog = SchedStudyAdjustDialog;
     exports.schedOp = schedOp;
     exports.schedBus = schedBus;
     exports.schedElapsed = schedElapsed;

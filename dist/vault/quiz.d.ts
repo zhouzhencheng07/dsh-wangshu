@@ -1,6 +1,6 @@
 export declare const QUIZ_DIR = ".quiz";
-/** 连续答对多少次算掌握（界面可改，落 .quiz-state/settings.json） */
-export declare const DEFAULT_THRESHOLD = 3;
+/** 测验默认掌握阈值（掌握度 = 连对次数；达阈值或手动标记即掌握，界面可改） */
+export declare const DEFAULT_THRESHOLD = 5;
 /** 一道题。**不存 id**：id 是内容哈希，读的时候现算（改题自然变成新题、进度归零，
  *  不会留下与被改内容对不上的旧 id） */
 export interface QuizQuestion {
@@ -29,7 +29,7 @@ export interface QuizScopeDto {
     pages: QuizPageDto[];
 }
 export interface QuizRecord {
-    /** 连续答对次数（答错归零） */
+    /** 掌握度（连对次数，答错归零） */
     streak: number;
     mastered: boolean;
     updatedMs: number;
@@ -48,7 +48,7 @@ export interface QuizProgressDto {
     threshold: number;
     progress: Record<string, QuizRecord>;
 }
-/** 一次作答的结果（前端据此显示连击与「新掌握」） */
+/** 一次作答的结果（前端据此显示掌握度与「新掌握」） */
 export interface QuizOutcome {
     streak: number;
     mastered: boolean;

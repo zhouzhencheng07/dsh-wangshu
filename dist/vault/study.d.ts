@@ -82,8 +82,6 @@ export declare function complete(root: string, rel: string, nextInterval?: numbe
  *  历史里那条 review 一并删掉。只撤「最后一次动作就是这次复习」的那种——之后又调整 /
  *  重启过的话，回滚会把后面的动作说得不明不白，先撤它。 */
 export declare function undo(root: string, rel: string): StudyState;
-/** 只改下一次间隔（不算一次复习，次数不变） */
-export declare function adjust(root: string, rel: string, nextInterval: number): StudyState;
 /** 完成这一轮：不再排下一次，记录保留，可重启 */
 export declare function finish(root: string, rel: string): StudyState;
 /** 重启已完成的复习。mode = first（按第一次，1 天）/ last（接着上次的间隔）；

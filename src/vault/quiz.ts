@@ -15,8 +15,8 @@ const STATE_DIR = '.quiz-state'
 const PROGRESS_SUFFIX = '.progress.json'
 /** 同步落下的冲突副本名里含这一段：不进题目范围，免得冒出一个"幽灵页" */
 const CONFLICT_MARK = '.conflict-'
-/** 连续答对多少次算掌握（界面可改，落 .quiz-state/settings.json） */
-export const DEFAULT_THRESHOLD = 3
+/** 测验默认掌握阈值（掌握度 = 连对次数；达阈值或手动标记即掌握，界面可改） */
+export const DEFAULT_THRESHOLD = 5
 const MAX_QUESTIONS = 300
 const MAX_STEM = 2000
 const MAX_OPTION = 500
@@ -77,7 +77,7 @@ export interface QuizScopeDto {
 }
 
 export interface QuizRecord {
-  /** 连续答对次数（答错归零） */
+  /** 掌握度（连对次数，答错归零） */
   streak: number
   mastered: boolean
   updatedMs: number
@@ -104,7 +104,7 @@ export interface QuizProgressDto {
   progress: Record<string, QuizRecord>
 }
 
-/** 一次作答的结果（前端据此显示连击与「新掌握」） */
+/** 一次作答的结果（前端据此显示掌握度与「新掌握」） */
 export interface QuizOutcome {
   streak: number
   mastered: boolean

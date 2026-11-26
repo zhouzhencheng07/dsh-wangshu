@@ -182,8 +182,8 @@ check(
     check("qzDrillReset：连对归零，已过关的题放回剩余", reset.retired === 1 && reset.pool.length === 1 && reset.streak[comps.qzDrillKey(pool[1])] === 0);
     check("qzDrillKey：rel|id（不同页可能有同内容的题）", comps.qzDrillKey(pool[0]) === "数学/1|a");
     check("qzDrillRound：从还没过关的题里抽，不重复", comps.qzDrillRound(r2.state).length === 1 && comps.qzDrillRound(r2.state)[0].id === "b");
-    // 范围面板：掌握阈值输入退役（整库一份、改了要重判已掌握，不跟一次测验走），只留只读小字；
-    // 刷题开局先弹小对话框（每轮题数 / 过关连对都只这一次有效）
+    // 范围面板：掌握阈值只留只读小字；测验与刷题都在点下入口后弹开局对话框（每轮题数；
+    // 刷题另问过关连对、默认 3），改的只这一次有效
     stateSeq = 0;
     stateStore.clear();
     callLog = [];
@@ -191,54 +191,66 @@ check(
       { id: "1", type: "judge", stem: "x", options: [], answer: true },
       { id: "2", type: "judge", stem: "y", options: [], answer: true },
     ] }];
-    let drillAsked = null;
+    let setupAsked = null;
     const scopeBase = {
       isPage: true,
       canEdit: true,
       pages: scopePages,
       progress: { version: 1, threshold: 4, progress: {} },
-      drillAsk: null,
-      setDrillAsk: (v) => { drillAsked = v; },
+      setupAsk: null,
+      setSetupAsk: (v) => { setupAsked = v; },
       onStart: () => {},
       onDrill: () => {},
       onEdit: () => {},
       onClose: () => {},
     };
     comps.VaultQuizScope(scopeBase);
-    const hintLine = callLog.find((c) => c[2] && c[2].className === "dshk-quiz-sub" && ["连对 4 次算掌握", "4 in a row counts as mastered"].includes(String(c[2].children)));
+    const hintLine = callLog.find((c) => c[2] && c[2].className === "dshk-quiz-sub" && ["掌握度达 4 算掌握", "Mastery at 4 counts as mastered"].includes(String(c[2].children)));
     const scopeNums = callLog.filter((c) => c[2] && c[2].className === "dshk-quiz-input dshk-quiz-num" && c[2].type === "number");
     const drillBtn = callLog.find((c) => c[0] === "jsx" && c[1] === "button" && ["刷题", "Drill"].includes(c[2].children));
     check(
-      "范围面板：阈值只剩只读小字「连对 N 次算掌握」，阈值输入框不再出现在面板里",
-      !!hintLine && scopeNums.length === 1 && scopeNums[0][2].max === 2 && !!drillBtn,
+      "范围面板：阈值只剩只读小字「掌握度达 N 算掌握」，面板里不再有每轮题数输入",
+      !!hintLine && scopeNums.length === 0 && !!drillBtn,
     );
     if (drillBtn) drillBtn[2].onClick();
     check(
-      "点「刷题」只弹开局对话框：默认每轮 = 面板当前值（池子封顶）、过关连对 = 全局阈值",
-      JSON.stringify(drillAsked) === JSON.stringify({ perRound: 2, threshold: 4 }),
+      "点「刷题」只弹开局对话框：默认每轮 = 池子封顶（最多 20）、过关连对默认 3",
+      JSON.stringify(setupAsked) === JSON.stringify({ mode: "drill", perRound: 2, threshold: 3 }),
     );
-    // 范围面板：页面清单按目录分组，组头带整组勾选与组内合计（页面一多，平铺清单挑不出某一章）
+    // 范围面板：页面清单按目录分组，组头带整组勾选与组内合计；目录默认折叠，点箭头才铺行
     stateSeq = 0;
     stateStore.clear();
     callLog = [];
-    comps.VaultQuizScope({
-      ...scopeBase,
-      isPage: false,
-      pages: [
-        { rel: "数学/第1章/a", questions: [{ id: "a1", type: "judge", stem: "x", options: [], answer: true }] },
-        { rel: "数学/第1章/b", questions: [{ id: "b1", type: "judge", stem: "y", options: [], answer: true }] },
-        { rel: "数学/第2章/c", questions: [{ id: "c1", type: "judge", stem: "z", options: [], answer: true }] },
-      ],
-    });
+    const groupPages = [
+      { rel: "数学/第1章/a", questions: [{ id: "a1", type: "judge", stem: "x", options: [], answer: true }] },
+      { rel: "数学/第1章/b", questions: [{ id: "b1", type: "judge", stem: "y", options: [], answer: true }] },
+      { rel: "数学/第2章/c", questions: [{ id: "c1", type: "judge", stem: "z", options: [], answer: true }] },
+    ];
+    const scopeGroupBase = { ...scopeBase, isPage: false, pages: groupPages };
+    comps.VaultQuizScope(scopeGroupBase);
     const groupHeads = callLog.filter((c) => c[2] && c[2].className === "dshk-quiz-pgroup");
     const groupLabels = callLog.filter(
       (c) => c[2] && c[2].className === "dshk-quiz-grow" && ["第1章", "第2章"].includes(String(c[2].children)),
     );
+    const groupToggles = callLog.filter((c) => c[2] && c[2].className === "dshk-quiz-ptoggle");
     check(
-      "范围面板：页面清单按目录分组，组头带整组勾选与组内合计",
-      groupHeads.length === 2 && groupLabels.length === 2 &&
-        callLog.filter((c) => c[2] && c[2].className === "dshk-quiz-prows").length === 2 &&
-        callLog.filter((c) => c[2] && c[2].className === "dshk-quiz-prow").length === 3,
+      "范围面板：页面清单按目录分组、组头带整组勾选与合计，目录默认折叠（组内行不铺）",
+      groupHeads.length === 2 && groupLabels.length === 2 && groupToggles.length === 2 &&
+        callLog.filter((c) => c[2] && c[2].className === "dshk-quiz-prows").length === 0 &&
+        groupToggles.every((t) => t[2]["aria-expanded"] === false),
+    );
+    if (groupToggles[0]) groupToggles[0][2].onClick();
+    check(
+      "点目录折叠箭头只展开那一组（状态里记目录 rel）",
+      JSON.stringify(stateStore.get(3)) === JSON.stringify(["数学/第1章"]),
+    );
+    stateSeq = 0;
+    callLog = [];
+    comps.VaultQuizScope(scopeGroupBase);
+    check(
+      "展开后只铺这一组的页面行",
+      callLog.filter((c) => c[2] && c[2].className === "dshk-quiz-prows").length === 1 &&
+        callLog.filter((c) => c[2] && c[2].className === "dshk-quiz-prow").length === 2,
     );
     stateSeq = 0;
     stateStore.clear();
@@ -247,8 +259,8 @@ check(
     let drillClose = "untouched";
     comps.VaultQuizScope({
       ...scopeBase,
-      drillAsk: { perRound: 2, threshold: 5 },
-      setDrillAsk: (v) => { drillClose = v; },
+      setupAsk: { mode: "drill", perRound: 2, threshold: 5 },
+      setSetupAsk: (v) => { drillClose = v; },
       onDrill: (drillPool, per, thr) => { drillStart = { n: drillPool.length, per, thr }; },
     });
     const drillDialog = callLog.find((c) => c[1] === comps.VaultDialog);
@@ -256,13 +268,37 @@ check(
     const startBtn = callLog.find((c) => c[0] === "jsx" && c[1] === "button" && ["开始", "Start"].includes(c[2].children));
     check(
       "刷题对话框：每轮题数 + 连对几次过关两个输入（回显传入值），取消 / 开始",
-      !!drillDialog && dialogNums.length === 3 && dialogNums[1][2].value === 2 && dialogNums[2][2].value === 5 &&
+      !!drillDialog && dialogNums.length === 2 && dialogNums[0][2].value === 2 && dialogNums[1][2].value === 5 &&
         !!startBtn && !!callLog.find((c) => c[0] === "jsx" && c[1] === "button" && ["取消", "Cancel"].includes(c[2].children)),
     );
     if (startBtn) startBtn[2].onClick();
     check(
-      "「开始」才开局：beginDrill(pool, 每轮, 过关连对) 用对话框的值并关掉对话框",
+      "「开始」才开局：onDrill(pool, 每轮, 过关连对) 用对话框的值并关掉对话框",
       drillClose === null && JSON.stringify(drillStart) === JSON.stringify({ n: 2, per: 2, thr: 5 }),
+    );
+    // 测验同样先问每轮题数（不含过关连对），开始即 onStart
+    stateSeq = 0;
+    stateStore.clear();
+    callLog = [];
+    let quizStart = null;
+    let quizClose = "untouched";
+    comps.VaultQuizScope({
+      ...scopeBase,
+      setupAsk: { mode: "quiz", perRound: 2 },
+      setSetupAsk: (v) => { quizClose = v; },
+      onStart: (quizPool, per) => { quizStart = { n: quizPool.length, per }; },
+    });
+    const quizDialog = callLog.find((c) => c[1] === comps.VaultDialog);
+    const quizNums = callLog.filter((c) => c[2] && c[2].className === "dshk-quiz-input dshk-quiz-num" && c[2].type === "number");
+    const quizStartBtn = callLog.find((c) => c[0] === "jsx" && c[1] === "button" && ["开始", "Start"].includes(c[2].children));
+    check(
+      "测验对话框：只问每轮题数（掌握阈值走整库设置）",
+      !!quizDialog && quizNums.length === 1 && quizNums[0][2].value === 2 && !!quizStartBtn,
+    );
+    if (quizStartBtn) quizStartBtn[2].onClick();
+    check(
+      "测验「开始」把每轮题数交给 onStart 并关掉对话框",
+      quizClose === null && JSON.stringify(quizStart) === JSON.stringify({ n: 2, per: 2 }),
     );
     stateSeq = 0;
     stateStore.clear();
@@ -438,29 +474,6 @@ check(
         comps.vaultPagePathOfRel(null, "a") === "" &&
         comps.vaultPagePathOfRel([{ rel: "数学/函数", path: "D:/v/数学/函数.md" }], "") === "",
     );
-    // 间隔选择器（记录浮层「调整下次」与日程复习提示的「调整」共用）：8 档 + 自定义 1..3650 + 预览 + 回传
-    stateSeq = 0;
-    stateStore.clear();
-    callLog = [];
-    let pickedDays = null;
-    comps.StudyIntervalPicker({ initial: 7, onSave: (d) => { pickedDays = d; }, onCancel: () => {} });
-    const ladderBtns = callLog.filter((c) => c[2] && typeof c[2].className === "string" && c[2].className.startsWith("dshk-study-daybtn"));
-    const daysInput = callLog.find((c) => c[2] && c[2].type === "number" && c[2].className === "dshk-vault-modalinput");
-    const previewLine = callLog.find((c) => c[2] && c[2].className === "dshk-study-line" && typeof c[2].children === "string" && /下次|Next/.test(c[2].children));
-    check(
-      "间隔选择器：8 枚默认档位（当前档高亮）+ 自定义输入回显 + 下次日期预览",
-      ladderBtns.length === 8 && !!daysInput && daysInput[2].value === "7" &&
-        ladderBtns.some((b) => String(b[2].className).includes("is-on")) &&
-        !!previewLine && /\d{4}-\d{2}-\d{2}/.test(String(previewLine[2].children)),
-    );
-    // 越界夹取：99999 → 3650；保存回调回传所选天数（不是 initial）
-    daysInput[2].onChange({ target: { value: "99999" } });
-    stateSeq = 0;
-    callLog = [];
-    comps.StudyIntervalPicker({ initial: 7, onSave: (d) => { pickedDays = d; }, onCancel: () => {} });
-    const input2 = callLog.find((c) => c[2] && c[2].type === "number" && c[2].className === "dshk-vault-modalinput");
-    callLog.filter((c) => c[2] && c[2].className === "dshk-btn-save").pop()[2].onClick();
-    check("间隔选择器：自定义 1..3650 夹取，保存回传所选天数", input2[2].value === "3650" && pickedDays === 3650);
     // 知识集学习总览行：点击把 rel 交给 pageAbsOf 解析（T2 bug 回归：裸拼 joinRelPath 少了扩展名）
     stateSeq = 0;
     stateStore.clear();
@@ -938,31 +951,36 @@ async function checkApply() {
       bundleSrc.includes('t("qzDrill")') && bundleSrc.includes("onDrill: startDrill") &&
       !bundleSrc.includes('/dsh-wangshu/vault/drill'),
   );
-  // 范围面板：掌握阈值输入退役（改它要按新阈值重判整库掌握度，不跟一次测验走），
-  // 只留只读小字；刷题开局先问每轮题数与过关连对，阈值只这一次会话有效
+  // 范围面板：掌握阈值只留只读小字；测验与刷题都先弹开局对话框问每轮题数，
+  // 刷题另问过关连对（默认 3，只这一次会话有效）
   const scopeBody = sliceBetween("function VaultQuizScope(", "// ── 出题：题目列表");
   const drillBody = sliceBetween("const startDrill = (pool, perRound, thr) => {", "/** 记一笔「新掌握」");
   check(
-    "范围面板：页面清单按目录分组，组头整组勾选（页面一多，平铺清单挑不出某一章）",
+    "范围面板：页面清单按目录分组、组头整组勾选，目录默认折叠（点箭头才铺页面行）",
     bundleSrc.includes("function qzGroupPages(") && scopeBody.includes("qzGroupPages(list)") &&
       scopeBody.includes("dshk-quiz-pgroup") && scopeBody.includes("dshk-quiz-prows") &&
+      scopeBody.includes("dshk-quiz-ptoggle") && scopeBody.includes("openDirs.includes(g.dir)") &&
+      scopeBody.includes("open === false ? null : jsxRuntime.jsx(\"div\", { className: \"dshk-quiz-prows\"") &&
       scopeBody.includes("qzStatOf(qzQuestionsOf(g.pages)"),
   );
   check(
-    "范围面板不带掌握阈值输入：只读小字「连对 {t} 次算掌握」，值取 progress.threshold",
+    "范围面板不带掌握阈值输入、不带每轮题数输入：只读小字「掌握度达 {t} 算掌握」",
     scopeBody.includes('t("qzMasteryHint")') && scopeBody.includes("progress?.threshold") &&
+      !scopeBody.includes("setLimit") && !scopeBody.includes("Math.min(limit, cap)") &&
       !scopeBody.includes("onThreshold") && !scopeBody.includes("thrDraft") && !scopeBody.includes("quiz-threshold"),
   );
   check(
-    "刷题先弹开局对话框：每轮题数（默认面板值）+ 连对几次过关（默认全局阈值），开始才 beginDrill",
-    scopeBody.includes("drillAsk === null ? null : jsxRuntime.jsxs(VaultDialog") &&
-      scopeBody.includes('t("qzDrillPassStreak")') && scopeBody.includes('t("qzStart")') &&
-      scopeBody.includes("setDrillAsk({ perRound: Math.max(1, perRound), threshold })") &&
-      scopeBody.includes("onDrill(pool, per, thr)") &&
+    "测验与刷题都先弹开局对话框：每轮题数现填（默认池子封顶、最多 20）；刷题另问过关连对（默认 3）",
+    scopeBody.includes("setupAsk === null ? null : jsxRuntime.jsxs(VaultDialog") &&
+      scopeBody.includes("mode: \"quiz\", perRound: Math.min(20, cap)") &&
+      scopeBody.includes("mode: \"drill\", perRound: Math.min(20, cap), threshold: QZ_DRILL_THRESHOLD") &&
+      scopeBody.includes("onDrill(pool, per, thr)") && scopeBody.includes("onStart(pool, per)") &&
+      bundleSrc.includes("const QZ_DRILL_THRESHOLD = 3;") &&
       bundleSrc.includes("const startDrill = (pool, perRound, thr)") &&
       bundleSrc.includes("qzDrillStart(pool, perRound, thr)") &&
       !drillBody.includes("quiz-threshold"),
   );
+
   // 阈值设置收在面板工具条 ⋯：没有单独的读端点，现值跟掌握度一起从 quiz-progress 拿
   const thrDlgBody = sliceBetween("function VaultQuizThresholdDialog({ onClose }) {", "// ── 行内公式");
   check(
@@ -973,6 +991,13 @@ async function checkApply() {
       thrDlgBody.includes('"/dsh-wangshu/vault/quiz-threshold"') &&
       thrDlgBody.includes("min: 1") && thrDlgBody.includes("max: 20") &&
       thrDlgBody.includes('t("qzThresholdNote")') && thrDlgBody.includes("qzProgressBump()"),
+  );
+  check(
+    "测验默认掌握阈值 5：宿主常量、界面兜底与 ⋯ 对话框都取同一份",
+    quizSrc.includes("DEFAULT_THRESHOLD = 5") &&
+      bundleSrc.includes("const QZ_DEFAULT_THRESHOLD = 5;") &&
+      bundleSrc.includes("threshold: QZ_DEFAULT_THRESHOLD") &&
+      thrDlgBody.includes("QZ_DEFAULT_THRESHOLD"),
   );
   check(
     "阈值改完掌握度立刻重取：页条徽标与测验范围面板订阅同一条 quiz-progress 取数路径",
@@ -1014,7 +1039,7 @@ async function checkApply() {
   // 那是带未保存内容的输入面，退出走 ✕）
   check(
     "测验浮层 Esc：设置 / 作答 / 小结都关；编辑题目与刷题开局对话框叠着时不整层关",
-    /if \(e\.key === "Escape"\) \{\s*\n\s*\/\/[^\n]*\n\s*if \(stage === "edit" \|\| drillAsk !== null\) return;/.test(bundleSrc) &&
+    /if \(e\.key === "Escape"\) \{\s*\n\s*\/\/[^\n]*\n\s*if \(stage === "edit" \|\| setupAsk !== null\) return;/.test(bundleSrc) &&
       /if \(stage !== "session"\) return;/.test(bundleSrc),
   );
   const quizEntryBody = sliceBetween("function VaultQuizEntry({ path, root, active }) {", "function VaultQuizOverlay() {");
@@ -1107,18 +1132,25 @@ async function checkApply() {
   const studyEventsSrc = read("src/vault/study-events.ts");
   const schedSrc = read("src/vault/schedule.ts");
   check(
-    "学习端点九件套（记录读写 + 动作 + 启动对齐）",
+    "学习端点八件套（记录读写 + 动作 + 启动对齐；手动改间隔已退役）",
     [
       "/dsh-wangshu/vault/study",
       "/dsh-wangshu/vault/study-scope",
       "/dsh-wangshu/vault/study-first",
       "/dsh-wangshu/vault/study-complete",
-      "/dsh-wangshu/vault/study-adjust",
       "/dsh-wangshu/vault/study-finish",
       "/dsh-wangshu/vault/study-restart",
       "/dsh-wangshu/vault/study-remove",
       "/dsh-wangshu/vault/study-sync",
     ].every((u) => compSrc.includes("'" + u + "'")),
+  );
+  check(
+    "手动改下次间隔已退役：宿主没有 adjust 动作与 study-adjust 端点，界面也没有「调整下次」入口",
+    !studySrc.includes("export function adjust") &&
+      !compSrc.includes("study-adjust") &&
+      !bundleSrc.includes("study-adjust") &&
+      !bundleSrc.includes("studyAdjust") &&
+      !bundleSrc.includes("StudyIntervalPicker"),
   );
   check(
     "学习跨端契约哨兵：.study 布局、默认间隔表与上限、version=1、camelCase 记录字段",
@@ -1158,7 +1190,6 @@ async function checkApply() {
       bundleSrc.includes('className: "dshk-sched-rtoast"') &&
       bundleSrc.includes('"/dsh-wangshu/vault/study-complete"') &&
       bundleSrc.includes('"/dsh-wangshu/vault/study-finish"') &&
-      bundleSrc.includes('"/dsh-wangshu/vault/study-adjust"') &&
       bundleSrc.includes("openStudyPage(rel)"),
   );
   check(

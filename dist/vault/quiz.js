@@ -14,8 +14,8 @@ const STATE_DIR = '.quiz-state';
 const PROGRESS_SUFFIX = '.progress.json';
 /** 同步落下的冲突副本名里含这一段：不进题目范围，免得冒出一个"幽灵页" */
 const CONFLICT_MARK = '.conflict-';
-/** 连续答对多少次算掌握（界面可改，落 .quiz-state/settings.json） */
-export const DEFAULT_THRESHOLD = 3;
+/** 测验默认掌握阈值（掌握度 = 连对次数；达阈值或手动标记即掌握，界面可改） */
+export const DEFAULT_THRESHOLD = 5;
 const MAX_QUESTIONS = 300;
 const MAX_STEM = 2000;
 const MAX_OPTION = 500;

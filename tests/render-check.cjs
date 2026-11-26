@@ -2106,25 +2106,23 @@ setTimeout(async () => {
         !!revDone && revDone.url === "/dsh-wangshu/vault/study-complete" && revDone.body.rel === "数学/函数" &&
           !!askEl && revDone.body.doneDate === askEl[2].today,
       );
-      // 完成后出「第 N 次复习 · 下次 …」提示（带调整下次 / 结束学习两个快动作）
+      // 完成后出「第 N 次复习 · 下次 …」提示（只剩「结束学习」一个快动作）
       stateSeq = 0;
       callLog = [];
       comps.ScheduleTasksPanel({});
       const reviewToastEl = callLog.find((c) => c[1] === comps.SchedReviewToast);
       check(
-        "勾完出复习完成提示（第 4 次复习 · 下次 2026-10-25，带调整下次/结束学习）",
+        "勾完出复习完成提示（第 4 次复习 · 下次 2026-10-25，带结束学习）",
         !!reviewToastEl && !!reviewToastEl[2].info && reviewToastEl[2].info.dueAt === "2026-10-25" &&
-          reviewToastEl[2].info.reps === 4 && typeof reviewToastEl[2].onAdjust === "function" &&
-          typeof reviewToastEl[2].onFinish === "function",
+          reviewToastEl[2].info.reps === 4 && typeof reviewToastEl[2].onFinish === "function" &&
+          reviewToastEl[2].onAdjust === undefined,
       );
-      // 提示本体（导出直测）：文案 + 两个快动作各接各的回调
+      // 提示本体（导出直测）：文案 + 结束动作的回调
       stateSeq = 0;
       callLog = [];
-      let adjustHit = 0;
       let finishHit = 0;
       comps.SchedReviewToast({
-        info: { rel: "数学/函数", reps: 4, dueAt: "2026-10-25", intervalDays: 7 },
-        onAdjust: () => { adjustHit += 1; },
+        info: { rel: "数学/函数", reps: 4, dueAt: "2026-10-25" },
         onFinish: () => { finishHit += 1; },
       });
       const toastBtns = callLog.filter((c) => c[2] && typeof c[2].className === "string" && c[2].className.startsWith("dshk-sched-rtoastbtn"));
@@ -2132,10 +2130,9 @@ setTimeout(async () => {
       toastBtns.forEach((b) => b[2].onClick());
       const toastLabels = toastBtns.map((b) => b[2].children);
       check(
-        "复习完成提示本体：第 4 次复习 · 下次 10-25 文案 + 「调整下次」「结束学习」回调（结束动作带说明）",
+        "复习完成提示本体：第 4 次复习 · 下次 10-25 文案 + 「结束学习」回调（带说明，调整入口已退役）",
         !!toastText && /第 4 次复习|Review no\. 4/.test(String(toastText[2].children)) &&
-          toastBtns.length === 2 && adjustHit === 1 && finishHit === 1 &&
-          (toastLabels.includes("调整下次") || toastLabels.includes("Adjust next")) &&
+          toastBtns.length === 1 && finishHit === 1 &&
           (toastLabels.includes("结束学习") || toastLabels.includes("End study")) &&
           toastBtns.some((b) => /结束这页的学习|End study for this page/.test(String(b[2].tip ?? ""))),
       );

@@ -26,7 +26,7 @@
 //   POST /dsh-wangshu/vault/quiz-save|quiz-record|quiz-mark|quiz-forget|quiz-threshold
 //                              —— 出题写回 / 记作答 / 标掌握 / 遗忘 / 改阈值
 //   GET  /dsh-wangshu/vault/study|study-scope —— 学习/复习：一页记录 / 范围汇总
-//   POST /dsh-wangshu/vault/study-first|study-complete|study-adjust|study-finish|
+//   POST /dsh-wangshu/vault/study-first|study-complete|study-finish|
 //                       study-restart|study-remove|study-sync
 //                              —— 学习动作（记录与复习待办同一拍维护）
 //   POST /dsh-wangshu/vault/write  —— 正文写回（mtime CAS，不符回 modified）
@@ -50,7 +50,7 @@ import { createEntry, renameEntry, moveEntry, importEntry, deleteEntries, parseC
 import { syncScheduleStore, isRealDateStr, todayStr } from "./schedule.js";
 import { kitLogger } from "../core/log.js";
 import { forget, markMastered, readPage, readProgress, readScope, record, revision, savePage, setQuizWarn, setThreshold, } from "./quiz.js";
-import { adjust as studyAdjust, complete as studyComplete, finish as studyFinish, first as studyFirst, get as studyGet, listActive as studyListActive, remove as studyRemove, restart as studyRestart, safeStudyRel, scope as studyScope, setStudyWarn, undo as studyUndo, } from "./study.js";
+import { complete as studyComplete, finish as studyFinish, first as studyFirst, get as studyGet, listActive as studyListActive, remove as studyRemove, restart as studyRestart, safeStudyRel, scope as studyScope, setStudyWarn, undo as studyUndo, } from "./study.js";
 import { completeReviewEvent, ensureReviewEvent, finishReviewEvents, moveReviewLinks, removeReviewEvents, syncReviewEvents, undoReviewEvent, } from "./study-events.js";
 export const name = 'dsh-wangshu/vault';
 // ── 组件设置 schema（声明式模型）──
@@ -626,17 +626,6 @@ export async function apply(ctx, config = {}) {
                 const state = studyUndo(root, rel);
                 // 待办侧与记录一起回滚：删掉这次完成排的下一条、恢复被归档的那条
                 undoReviewEvent(scheduleStore, rel, state.record.dueAt ?? '');
-                return { state };
-            }, STUDY_BODY_LIMIT);
-            vaultPost('/dsh-wangshu/vault/study-adjust', (body, root) => {
-                const rel = studyRelOf(body);
-                const next = nextIntervalOf(body.nextInterval);
-                if (next === undefined)
-                    throw new Error('缺少 nextInterval');
-                const state = studyAdjust(root, rel, next);
-                const due = state.record.dueAt;
-                if (due !== undefined)
-                    ensureReviewEvent(scheduleStore, rel, due);
                 return { state };
             }, STUDY_BODY_LIMIT);
             vaultPost('/dsh-wangshu/vault/study-finish', (body, root) => {

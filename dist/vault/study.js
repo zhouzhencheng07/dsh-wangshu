@@ -10,7 +10,7 @@
 //   * 日期只到日（YYYY-MM-DD），updatedMs 用 epoch 毫秒
 //   * version=1；status = active / done；done = 不再排下一次，但记录保留，可重启
 //   * 历史按时间追加，超过 MAX_HISTORY 条丢最旧的
-//   * 间隔不是死档位：存当前间隔（天），完成时默认往默认表上一档走，也可单次改写
+//   * 间隔不是死档位：存当前间隔（天），完成时往默认表上一档走
 // 复习待办不是虚拟行：每页当前一次复习在日程 events/ 里有一条真实待办（studyRel
 // 指回本页），同步层在 study-events.ts；本记录仍是间隔与历史的真源。
 //
@@ -500,24 +500,6 @@ export function undo(root, rel) {
     rec.status = 'active';
     rec.updatedMs = nowMs();
     rec.history.pop();
-    writeRecord(root, r, rec);
-    return stateFor(root, r, rec);
-}
-/** 只改下一次间隔（不算一次复习，次数不变） */
-export function adjust(root, rel, nextInterval) {
-    const r = requirePageRel(rel);
-    const rec = readRecord(root, r);
-    if (rec === null)
-        throw new Error('还没有开始学习');
-    if (rec.status === 'done')
-        throw new Error('这一页已完成，先重启复习');
-    const today = todayStr();
-    const next = clampInterval(nextInterval);
-    const due = addDays(today, next);
-    rec.intervalDays = next;
-    rec.dueAt = due;
-    rec.updatedMs = nowMs();
-    pushHistory(rec, { at: today, kind: 'adjust', intervalDays: next, dueAt: due, reps: rec.reps });
     writeRecord(root, r, rec);
     return stateFor(root, r, rec);
 }
