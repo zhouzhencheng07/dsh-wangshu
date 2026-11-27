@@ -12,6 +12,11 @@ export const QUIZ_DIR = '.quiz';
 /** 全局答题设置的目录（库根下） */
 const STATE_DIR = '.quiz-state';
 const PROGRESS_SUFFIX = '.progress.json';
+/** 答题会话目录：知识集入口 <集>/.quiz/sessions/，页面入口 <页目录>/.quiz/<页名>.sessions/ */
+const SESSIONS_DIR = 'sessions';
+/** 每个范围留几个未完成、几个已完成 */
+const MAX_ACTIVE_SESSIONS = 3;
+const MAX_DONE_SESSIONS = 5;
 /** 同步落下的冲突副本名里含这一段：不进题目范围，免得冒出一个"幽灵页" */
 const CONFLICT_MARK = '.conflict-';
 /** 测验默认掌握阈值（掌握度 = 连对次数；达阈值或手动标记即掌握，界面可改） */
@@ -88,6 +93,26 @@ export function progressPath(root, rel) {
     const name = rel.includes('/') ? rel.slice(rel.lastIndexOf('/') + 1) : rel;
     return path.join(dirAbsOf(root, rel), QUIZ_DIR, `${name}${PROGRESS_SUFFIX}`);
 }
+function pageNameOf(rel) {
+    return rel.includes('/') ? rel.slice(rel.lastIndexOf('/') + 1) : rel;
+}
+/** 答题会话目录（rel 给页面，dir 给知识集；dir 空串 = 库根） */
+function sessionsDir(root, rel, dir) {
+    if (rel !== null) {
+        const r = safeQuizRel(rel);
+        return path.join(dirAbsOf(root, r), QUIZ_DIR, `${pageNameOf(r)}.sessions`);
+    }
+    const d = dir ?? '';
+    const base = d === '' ? root : path.join(root, ...safeQuizRel(d).split('/'));
+    return path.join(base, QUIZ_DIR, SESSIONS_DIR);
+}
+function sessionsSiblingOf(pageFile) {
+    const stem = path.basename(pageFile, path.extname(pageFile));
+    const parent = path.dirname(pageFile);
+    if (stem === '' || stem === '.' || stem === '..')
+        return null;
+    return path.join(parent, QUIZ_DIR, `${stem}.sessions`);
+}
 function settingsPath(root) {
     return path.join(root, STATE_DIR, 'settings.json');
 }
@@ -119,7 +144,20 @@ function moveFile(from, to) {
         // 目标已存在等搬不动的情形：保住现有文件比抛错打断改名/移动更合适
     }
 }
-/** 页面改名 / 移动后把题目与掌握度文件也搬过去（没有就什么都不做）。
+function moveDir(from, to) {
+    if (!fs.statSync(from, { throwIfNoEntry: false })?.isDirectory())
+        return;
+    const dir = path.dirname(to);
+    if (!fs.existsSync(dir))
+        fs.mkdirSync(dir, { recursive: true });
+    try {
+        fs.renameSync(from, to);
+    }
+    catch {
+        // 同上：搬不动不打断页面改名 / 移动
+    }
+}
+/** 页面改名 / 移动后把题目、掌握度与答题记录也搬过去（没有就什么都不做）。
  *  目录的改名 / 移动不用调它——.quiz/ 在目录体内，跟着目录一起走。 */
 export function followPage(oldPage, newPage) {
     const from = siblingOf(oldPage);
@@ -131,6 +169,10 @@ export function followPage(oldPage, newPage) {
     const pt = progressSiblingOf(newPage);
     if (pf !== null && pt !== null)
         moveFile(pf, pt);
+    const sf = sessionsSiblingOf(oldPage);
+    const st = sessionsSiblingOf(newPage);
+    if (sf !== null && st !== null)
+        moveDir(sf, st);
     // 旧的点目录空了就顺手删掉（不空时 rmdir 自己会失败，无事发生）
     try {
         fs.rmdirSync(path.dirname(from));
@@ -139,13 +181,16 @@ export function followPage(oldPage, newPage) {
         /* 非空或已不在 */
     }
 }
-/** 页面被删除时，它的题目与掌握度文件也要一起进回收站（存在几个回几个） */
+/** 页面被删除时，它的题目、掌握度与答题记录也要一起进回收站（存在几个回几个） */
 export function siblingsForDelete(pageFile) {
     const out = [];
     for (const p of [siblingOf(pageFile), progressSiblingOf(pageFile)]) {
         if (p !== null && fs.statSync(p, { throwIfNoEntry: false })?.isFile())
             out.push(p);
     }
+    const sessions = sessionsSiblingOf(pageFile);
+    if (sessions !== null && fs.statSync(sessions, { throwIfNoEntry: false })?.isDirectory())
+        out.push(sessions);
     return out;
 }
 /** 是不是题目文件：.md 结尾，且不是同步落下的冲突副本 */
@@ -959,6 +1004,182 @@ function walkProgress(dir, root, out) {
         if (skipDir(e.name))
             continue;
         walkProgress(path.join(dir, e.name), root, out);
+    }
+}
+// ── 答题会话：继续与最近几次 ─────────────────────────────────────────────────
+function isSessionFile(name) {
+    return name.endsWith('.json') && !name.includes(CONFLICT_MARK) && !name.endsWith('.tmp');
+}
+function validSessionId(id) {
+    return typeof id === 'string' && id.length > 0 && id.length <= 64 && /^[A-Za-z0-9_-]+$/.test(id);
+}
+/** 校验一条会话（跨端同一份 JSON；坏文件不读、不写） */
+function validSession(raw) {
+    if (raw === null || typeof raw !== 'object')
+        return false;
+    const s = raw;
+    if (!validSessionId(s.id))
+        return false;
+    if (s.mode !== 'quiz' && s.mode !== 'drill')
+        return false;
+    if (s.status !== 'active' && s.status !== 'done')
+        return false;
+    if (typeof s.perRound !== 'number' || !Number.isInteger(s.perRound) || s.perRound < 1 || s.perRound > 1000)
+        return false;
+    if (!Array.isArray(s.items) || s.items.length === 0 || s.items.length > 20000)
+        return false;
+    if (!Array.isArray(s.answers) || s.answers.length > 200000)
+        return false;
+    if (!Array.isArray(s.mastered))
+        return false;
+    if (s.mode === 'quiz' && s.answers.length > s.items.length)
+        return false;
+    for (const it of s.items) {
+        if (it === null || typeof it !== 'object')
+            return false;
+        if (typeof it.rel !== 'string' || it.rel === '' || typeof it.id !== 'string' || it.id === '' || it.id.length > 128)
+            return false;
+        if (it.type !== 'single' && it.type !== 'multi' && it.type !== 'judge' && it.type !== 'blank')
+            return false;
+        try {
+            safeQuizRel(it.rel);
+        }
+        catch {
+            return false;
+        }
+    }
+    for (const a of s.answers) {
+        if (a === null || typeof a !== 'object')
+            return false;
+        if (typeof a.key !== 'string' || a.key === '' || a.key.length > 2048)
+            return false;
+        if (typeof a.correct !== 'boolean' || typeof a.at !== 'number')
+            return false;
+        if (a.retiredNow !== undefined && typeof a.retiredNow !== 'boolean')
+            return false;
+    }
+    if (s.mastered.some((k) => typeof k !== 'string' || k.length > 2048))
+        return false;
+    if (s.drill !== undefined) {
+        const d = s.drill;
+        if (typeof d.threshold !== 'number' || d.threshold < 1 || d.threshold > 20)
+            return false;
+        if (typeof d.round !== 'number' || !Number.isInteger(d.round) || d.round < 1)
+            return false;
+        if (typeof d.roundStart !== 'number' || !Number.isInteger(d.roundStart) || d.roundStart < 0 || d.roundStart > s.answers.length)
+            return false;
+        for (const k of [...(Array.isArray(d.pool) ? d.pool : []), ...(Array.isArray(d.roundItems) ? d.roundItems : [])]) {
+            if (typeof k !== 'string' || k === '' || k.length > 2048)
+                return false;
+        }
+        if (d.streak === null || typeof d.streak !== 'object')
+            return false;
+        for (const k of Object.keys(d.streak)) {
+            if (k === '' || k.length > 2048)
+                return false;
+            const v = d.streak[k];
+            if (typeof v !== 'number' || !Number.isInteger(v) || v < 0)
+                return false;
+        }
+        if (typeof d.retired !== 'number' || d.retired < 0)
+            return false;
+        if (typeof d.roundRetired !== 'number' || d.roundRetired < 0)
+            return false;
+    }
+    return true;
+}
+function scanSessions(folder) {
+    const out = [];
+    let entries = [];
+    try {
+        entries = fs.readdirSync(folder, { withFileTypes: true });
+    }
+    catch {
+        return out;
+    }
+    for (const e of entries) {
+        if (!e.isFile() || !isSessionFile(e.name))
+            continue;
+        const file = path.join(folder, e.name);
+        try {
+            const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+            if (validSession(parsed))
+                out.push({ file, session: parsed });
+        }
+        catch {
+            /* 坏文件跳过 */
+        }
+    }
+    return out;
+}
+/** 一个范围的答题记录：未完成在前、最近更新的在前；各留 3 / 5 条 */
+export function readSessions(root, rel, dir) {
+    let folder;
+    try {
+        folder = sessionsDir(root, rel, dir);
+    }
+    catch {
+        return [];
+    }
+    const list = scanSessions(folder)
+        .map((x) => x.session)
+        .sort((a, b) => {
+        const aa = a.status === 'active' ? 0 : 1;
+        const bb = b.status === 'active' ? 0 : 1;
+        return aa - bb || b.updatedAt - a.updatedAt || a.id.localeCompare(b.id);
+    });
+    let active = 0;
+    let done = 0;
+    return list.filter((s) => {
+        if (s.status === 'active') {
+            active += 1;
+            return active <= MAX_ACTIVE_SESSIONS;
+        }
+        done += 1;
+        return done <= MAX_DONE_SESSIONS;
+    });
+}
+/** 写一条答题记录（整份交来；落盘前补时间戳），顺手淘汰超出保留数的旧记录 */
+export function saveSession(root, rel, dir, raw) {
+    if (!validSession(raw))
+        throw new Error('答题记录不合法');
+    const folder = sessionsDir(root, rel, dir);
+    const now = Math.max(nowMs(), raw.startedAt ?? 0);
+    const session = { ...raw, version: 1, updatedAt: now, startedAt: raw.startedAt && raw.startedAt > 0 ? raw.startedAt : now };
+    fs.mkdirSync(folder, { recursive: true });
+    const file = path.join(folder, `${session.id}.json`);
+    const tmp = file + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(session));
+    fs.renameSync(tmp, file);
+    pruneSessions(folder, session.id);
+    return session;
+}
+/** 超出 3 个未完成 / 5 个已完成就删最旧的；当前这条永不删 */
+function pruneSessions(folder, keep) {
+    const all = scanSessions(folder).sort((a, b) => {
+        const aa = a.session.status === 'active' ? 0 : 1;
+        const bb = b.session.status === 'active' ? 0 : 1;
+        return aa - bb || b.session.updatedAt - a.session.updatedAt || a.session.id.localeCompare(b.session.id);
+    });
+    let active = 0;
+    let done = 0;
+    for (const { file, session } of all) {
+        const over = session.status === 'active' ? ++active > MAX_ACTIVE_SESSIONS : ++done > MAX_DONE_SESSIONS;
+        if (over && session.id !== keep) {
+            try {
+                fs.rmSync(file, { force: true });
+            }
+            catch {
+                /* 删不掉下次再收 */
+            }
+        }
+    }
+    try {
+        if (fs.readdirSync(folder).length === 0)
+            fs.rmdirSync(folder);
+    }
+    catch {
+        /* 非空或已不在 */
     }
 }
 /** 全库的掌握度文件（rel + 内容）：改阈值时要把每页都过一遍 */

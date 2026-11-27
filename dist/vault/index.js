@@ -49,7 +49,7 @@ import { VaultScanner, defaultVaultRoot } from "./scanner.js";
 import { createEntry, renameEntry, moveEntry, importEntry, deleteEntries, parseConflict, setFolderRefs, unmarkFolder, listKnowledgeSets, writePage, storeAttachment, resolveInside, relOfEntry, } from "./fs.js";
 import { syncScheduleStore, isRealDateStr, todayStr } from "./schedule.js";
 import { kitLogger } from "../core/log.js";
-import { forget, markMastered, readPage, readProgress, readScope, record, revision, savePage, setQuizWarn, setThreshold, } from "./quiz.js";
+import { forget, markMastered, readPage, readProgress, readScope, readSessions, record, revision, savePage, saveSession, setQuizWarn, setThreshold, } from "./quiz.js";
 import { complete as studyComplete, finish as studyFinish, first as studyFirst, get as studyGet, listActive as studyListActive, remove as studyRemove, restart as studyRestart, safeStudyRel, scope as studyScope, setStudyWarn, undo as studyUndo, } from "./study.js";
 import { completeReviewEvent, ensureReviewEvent, finishReviewEvents, moveReviewLinks, removeReviewEvents, syncReviewEvents, undoReviewEvent, } from "./study-events.js";
 export const name = 'dsh-wangshu/vault';
@@ -566,6 +566,12 @@ export async function apply(ctx, config = {}) {
                     throw new Error('阈值必须是数字');
                 return { threshold: setThreshold(root, body.value) };
             });
+            vaultRoute('/dsh-wangshu/vault/quiz-sessions', quizRead((url, root) => ({
+                items: readSessions(root, url.searchParams.get('rel'), url.searchParams.get('dir')),
+            })));
+            vaultPost('/dsh-wangshu/vault/quiz-session-save', (body, root) => ({
+                session: saveSession(root, body.rel === null || body.rel === undefined ? null : String(body.rel), body.dir === null || body.dir === undefined ? null : String(body.dir), body.session),
+            }), VAULT_QUIZ_LIMIT);
             // ── 学习 / 复习端点（./study.ts + ./study-events.ts）──
             //   记录在页面所在目录 .study/<页名>.json（点前缀目录不进索引与树，与桌面端同一份
             //   数据）；复习待办是日程里的真实条目（studyRel 指回页面），每个写动作一拍维护

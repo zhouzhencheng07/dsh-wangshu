@@ -16,11 +16,13 @@ import {
   readPage,
   readProgress,
   readScope,
+  readSessions,
   readSettings,
   record,
   markMastered,
   revision,
   savePage,
+  saveSession,
   setQuizWarn,
   setThreshold,
   siblingsForDelete,
@@ -465,6 +467,37 @@ await test('改阈值：某一页掌握度写不回去也不中断，阈值照�
     fs.chmodSync(locked, 0o666)
     setQuizWarn(() => {})
   }
+})
+
+await test('答题会话：一范围留 3 个未完成 + 5 个完成，页面记录跟页走并进删除集', () => {
+  const sess = (id, status, updated) => ({
+    version: 1,
+    id,
+    mode: 'quiz',
+    status,
+    startedAt: 1,
+    updatedAt: updated,
+    perRound: 20,
+    items: [{ rel: '数学/17.1', id: 'q1', type: 'single' }],
+    answers: [],
+    mastered: [],
+  })
+  for (let i = 0; i < 4; i += 1) saveSession(root, null, '答题集', sess(`a${i}`, 'active', i))
+  for (let i = 0; i < 6; i += 1) saveSession(root, null, '答题集', sess(`d${i}`, 'done', i))
+  const list = readSessions(root, null, '答题集')
+  assert.equal(list.filter((s) => s.status === 'active').length, 3)
+  assert.equal(list.filter((s) => s.status === 'done').length, 5)
+
+  mkpage('数学/17.1')
+  saveSession(root, '数学/17.1', null, sess('p1', 'active', 1))
+  const pageDir = path.join(root, '数学/.quiz/17.1.sessions')
+  assert.ok(fs.existsSync(path.join(pageDir, 'p1.json')))
+  followPage(page('数学/17.1'), page('数学/17.2'))
+  assert.ok(fs.existsSync(path.join(root, '数学/.quiz/17.2.sessions/p1.json')))
+  assert.equal(fs.existsSync(pageDir), false)
+  assert.ok(siblingsForDelete(page('数学/17.2')).some((p) => p.endsWith('17.2.sessions')))
+
+  assert.throws(() => saveSession(root, '数学/17.2', null, { ...sess('../x', 'active', 2), id: '../x' }), /不合法/)
 })
 
 console.log('done')

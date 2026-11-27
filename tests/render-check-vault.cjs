@@ -946,10 +946,19 @@ async function checkApply() {
       !bundleSrc.includes('t("qzCapped")'),
   );
   check(
-    "刷题只记会话内连对：浮层有刷题逻辑与两个入口，不落盘",
+    "刷题只记会话内连对：会话落盘、可继续，掌握度仍只走测验",
     bundleSrc.includes("function qzDrillAnswer(") && bundleSrc.includes("function qzDrillPass(") &&
       bundleSrc.includes('t("qzDrill")') && bundleSrc.includes("onDrill: startDrill") &&
+      bundleSrc.includes("/dsh-wangshu/vault/quiz-session-save") &&
+      bundleSrc.includes("persistSession({") &&
       !bundleSrc.includes('/dsh-wangshu/vault/drill'),
+  );
+  check(
+    "答题记录：未完成最多 3 条、最近完成 5 条，可继续与同题重做",
+    bundleSrc.includes("function VaultQuizHistory") &&
+      bundleSrc.includes("activeSessions") && bundleSrc.includes("答题记录") &&
+      bundleSrc.includes("qzDrillPlan(") && bundleSrc.includes("qzQuizPlan(") &&
+      bundleSrc.includes("quiz-session-save") && bundleSrc.includes("onRedo: redoSession"),
   );
   // 范围面板：掌握阈值只留只读小字；测验与刷题都先弹开局对话框问每轮题数，
   // 刷题另问过关连对（默认 3，只这一次会话有效）

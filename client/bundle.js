@@ -10546,7 +10546,7 @@ ellipsis，窄列只截字不破版 */
     // （按题目内容哈希记，页面改名/移动不丢）、阈值在库根 .quiz-state/settings.json，
     // 读写全走宿主半边 /dsh-wangshu/vault/quiz*。入口：页条「测验」钮 + 树行 ⋯ 菜单
     // 「测验」（目录 = 范围、页 = 单页）；浮层只在 VaultShell 挂一份，模块级请求状态。
-    // 会话不落盘：范围设置 → 逐题作答（即时判题）→ 小结；页面入口再给「编辑题目」。
+    // 会话按题落盘：范围设置 → 逐题作答（即时判题）→ 小结；页面入口再给「编辑题目」。
     // 阈值是整库一份（改动按新阈值重判已掌握），设置入口收在面板工具条 ⋯；
     // 刷题只在会话内算连对，过关连对开局现填、不写 quiz-threshold。
 
@@ -10741,7 +10741,7 @@ ellipsis，窄列只截字不破版 */
     const qzFilterKinds = (questions, kinds) =>
       kinds.length === 0 ? questions : questions.filter((q) => kinds.includes(q.type));
 
-    // ── 刷题的纯逻辑（会话内连对与过关，**不落盘**；render-check 直测）──
+    // ── 刷题的纯逻辑（会话内连对与过关；render-check 直测）──
     //    与测验的区别：测验记已掌握（跨会话、跟题走）；刷题只记这一次会话的连对，
     //    连对到阈值就过关，剩余题空了或主动结束为止。
     /** 会话内的题键：rel|id（不同页可能有同内容的题，id 会撞） */
@@ -10793,6 +10793,160 @@ ellipsis，窄列只截字不破版 */
         streak: { ...state.streak, [key]: 0 },
         pool: inPool ? state.pool : [...state.pool, q],
         retired: inPool ? state.retired : Math.max(0, state.retired - 1),
+      };
+    }
+
+    // ── 答题记录：继续 / 最近几次（与桌面端同一份 JSON）────────────────────
+    const qzSessionKey = (rel, id) => rel + "|" + id;
+    const qzTallyOf = (answers) => {
+      let right = 0;
+      for (const a of answers) if (a.correct === true) right += 1;
+      return { right, wrong: answers.length - right };
+    };
+    const qzAccuracyOf = (t) => (t.right + t.wrong === 0 ? 0 : Math.round((t.right / (t.right + t.wrong)) * 100));
+    const qzSessionWhen = (ms) => {
+      if (!ms) return "";
+      const d = new Date(ms);
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, "0");
+      const hm = pad(d.getHours()) + ":" + pad(d.getMinutes());
+      const same = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+      if (same(d, now)) return "今天 " + hm;
+      const y = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+      if (same(d, y)) return "昨天 " + hm;
+      return d.getMonth() + 1 + "-" + d.getDate() + " " + hm;
+    };
+    /** 按会话记的顺序重读当前题目；同 id 换页也认 */
+    function qzResolveSession(session, pages) {
+      const byKey = new Map();
+      const byId = new Map();
+      for (const p of pages) {
+        for (const q of p.questions ?? []) {
+          if (qzAnswerable(q) === false) continue;
+          const pq = { ...q, rel: p.rel };
+          byKey.set(qzSessionKey(p.rel, q.id), pq);
+          if (byId.has(q.id) === false) byId.set(q.id, pq);
+        }
+      }
+      const out = [];
+      for (const it of session.items) {
+        const q = byKey.get(qzSessionKey(it.rel, it.id)) ?? byId.get(it.id);
+        if (q === undefined) continue;
+        out.push({ key: qzSessionKey(it.rel, it.id), item: qzMakeItem(q, q.rel ?? ""), q });
+      }
+      return out;
+    }
+    function qzQuizPlan(session, resolved) {
+      const keys = resolved.map((r) => r.key);
+      const answerKeys = new Set(session.answers.map((a) => a.key));
+      let answered = 0;
+      while (answered < keys.length && answerKeys.has(keys[answered])) answered += 1;
+      const prefix = new Set(keys.slice(0, answered));
+      const answers = session.answers.filter((a) => prefix.has(a.key));
+      const perRound = Math.max(1, session.perRound);
+      const total = resolved.length;
+      const done = answered >= total;
+      const round = done ? Math.max(1, Math.ceil(total / perRound)) : Math.floor(answered / perRound) + 1;
+      const roundStart = (round - 1) * perRound;
+      const quizAt = Math.min(roundStart + perRound, total);
+      const sessionItems = done ? [] : resolved.slice(roundStart, quizAt).map((r) => r.item);
+      const cursor = done ? 0 : Math.max(0, Math.min(answered - roundStart, sessionItems.length));
+      const roundKeys = new Set(keys.slice(roundStart, quizAt));
+      const roundAnswers = answers.filter((a) => roundKeys.has(a.key));
+      return {
+        items: resolved.map((r) => r.item),
+        keys,
+        answers,
+        done,
+        round,
+        roundStart,
+        quizAt,
+        sessionItems,
+        cursor,
+        tally: qzTallyOf(answers),
+        roundTally: qzTallyOf(roundAnswers),
+        mastered: session.mastered.filter((k) => prefix.has(k)),
+      };
+    }
+    function qzDrillPlan(session, resolved) {
+      const d = session.drill;
+      if (d === undefined || d === null) return null;
+      const byKey = new Map(resolved.map((r) => [r.key, r]));
+      const round = d.roundItems.map((k) => byKey.get(k)).filter((x) => x !== undefined);
+      const roundKeys = round.map((r) => r.key);
+      const roundStart = Math.max(0, Math.min(d.roundStart, session.answers.length));
+      let roundAnswered = 0;
+      while (roundAnswered < roundKeys.length) {
+        const a = session.answers[roundStart + roundAnswered];
+        if (a === undefined || a.key !== roundKeys[roundAnswered]) break;
+        roundAnswered += 1;
+      }
+      const roundAnswers = session.answers.slice(roundStart, roundStart + roundAnswered);
+      const pool = d.pool.map((k) => byKey.get(k)?.q).filter((q) => q !== undefined);
+      const roundComplete = roundAnswered >= round.length;
+      return {
+        roundItems: round.map((r) => r.item),
+        roundKeys,
+        cursor: Math.min(roundAnswered, round.length),
+        roundAnswered,
+        roundStart,
+        roundTally: qzTallyOf(roundAnswers),
+        tally: qzTallyOf(session.answers),
+        pool,
+        streak: d.streak,
+        retired: d.retired,
+        total: d.total,
+        threshold: d.threshold,
+        round: d.round,
+        roundRetired: d.roundRetired,
+        roundComplete,
+        done: roundComplete && pool.length === 0,
+      };
+    }
+    function qzSessionStats(session) {
+      const types = new Map(session.items.map((it) => [qzSessionKey(it.rel, it.id), it.type]));
+      const byType = { single: { right: 0, wrong: 0 }, multi: { right: 0, wrong: 0 }, judge: { right: 0, wrong: 0 }, blank: { right: 0, wrong: 0 } };
+      const tally = qzTallyOf(session.answers);
+      for (const a of session.answers) {
+        const t = types.get(a.key);
+        if (t === undefined) continue;
+        if (a.correct === true) byType[t].right += 1;
+        else byType[t].wrong += 1;
+      }
+      return {
+        answered: session.answers.length,
+        total: session.mode === "quiz" ? session.items.length : (session.drill?.total ?? session.items.length),
+        right: tally.right,
+        wrong: tally.wrong,
+        accuracy: qzAccuracyOf(tally),
+        mastered: session.mastered.length,
+        retired: session.drill?.retired ?? 0,
+        byType,
+      };
+    }
+    function qzSessionProgress(session) {
+      if (session.mode === "drill" && session.drill) {
+        const d = session.drill;
+        return {
+          round: d.round,
+          inRound: Math.max(0, Math.min(session.answers.length - d.roundStart, d.roundItems.length)),
+          roundTotal: d.roundItems.length,
+          answered: session.answers.length,
+          total: d.total,
+          remaining: d.pool.length,
+        };
+      }
+      const total = session.items.length;
+      const answered = session.answers.length;
+      const perRound = Math.max(1, session.perRound);
+      const round = Math.min(Math.max(1, Math.floor(answered / perRound) + 1), Math.max(1, Math.ceil(total / perRound)));
+      return {
+        round,
+        inRound: Math.max(0, Math.min(answered - (round - 1) * perRound, perRound)),
+        roundTotal: Math.min(perRound, total - (round - 1) * perRound),
+        answered,
+        total,
+        remaining: total - answered,
       };
     }
 
@@ -11037,13 +11191,16 @@ ellipsis，窄列只截字不破版 */
     };
     // ── 浮层主体：范围设置（测验 / 刷题）→ 逐题作答 → 小结；页面入口再给「编辑题目」──
     //    测验把整池按「每轮题数」切轮（每轮完了给一次小结），答对记掌握度；
-    //    刷题只记这一次会话的连对（连对到阈值过关、不落盘），剩余题空了或主动结束为止。
+    //    刷题只记这一次会话的连对（连对到阈值过关、不写掌握度），剩余题空了或主动结束为止。
     function VaultQuizModal({ req }) {
       const reader = useVaultReader();
       // 索引侧不在（右栏签直开 / 刷新后直进）时自己兜一次库根
       const [ownRoot, setOwnRoot] = react.useState(null);
       const [pages, setPages] = react.useState(null);
       const [progress, setProgress] = react.useState(null);
+      const [sessions, setSessions] = react.useState(null);
+      const sessionRef = react.useRef(null);
+      const saveChainRef = react.useRef(Promise.resolve());
       const [stage, setStage] = react.useState("scope");
       const [session, setSession] = react.useState([]);
       const [cursor, setCursor] = react.useState(0);
@@ -11101,17 +11258,20 @@ ellipsis，窄列只截字不破版 */
         const query = isPage === true ? `rel=${encodeURIComponent(rel)}` : `dir=${encodeURIComponent(rel)}`;
         const loadAll = async () => {
           try {
-            const [data, prog] = await Promise.all([
+            const [data, prog, sess] = await Promise.all([
               kitJson(`/dsh-wangshu/vault/${isPage === true ? "quiz" : "quiz-scope"}?${query}`, undefined, (b) => !!b),
               kitJson(`/dsh-wangshu/vault/quiz-progress?${query}`, undefined, (b) => !!b),
+              kitJson(`/dsh-wangshu/vault/quiz-sessions?${query}`, undefined, (b) => !!b),
             ]);
             if (!alive) return;
             setPages(isPage === true ? [data] : Array.isArray(data.pages) ? data.pages : []);
             setProgress(prog);
+            setSessions(Array.isArray(sess.items) ? sess.items : []);
           } catch (error) {
             if (!alive) return;
             setPages([]);
             setProgress({ version: 1, threshold: QZ_DEFAULT_THRESHOLD, progress: {} });
+            setSessions([]);
             flashToast(`${t("qzLoadFail")}：${error?.message ?? error}`);
           }
         };
@@ -11140,13 +11300,46 @@ ellipsis，窄列只截字不破版 */
       const progressMap = progress?.progress ?? {};
       const threshold = progress?.threshold ?? QZ_DEFAULT_THRESHOLD;
       const list = pages ?? [];
-      const loading = pages === null || progress === null;
+      const loading = pages === null || progress === null || sessions === null;
+
+      /** 落一条会话：队列串行，连答时后一次不会被前一次覆盖 */
+      const persistSession = (next) => {
+        const stamped = { ...next, updatedAt: Date.now() };
+        sessionRef.current = stamped;
+        saveChainRef.current = saveChainRef.current
+          .then(() => vaultOp("/dsh-wangshu/vault/quiz-session-save", {
+            rel: isPage === true ? rel : null,
+            dir: isPage === true ? null : rel,
+            session: stamped,
+          }))
+          .catch(() => {});
+      };
+      const sessionItemsOf = (items) => items.map((it) => ({ rel: it.rel, id: it.q.id, type: it.q.type }));
+      /** 在小结页点「结束 / 完成」：这次答题到此为止 */
+      const finishSession = () => {
+        const s = sessionRef.current;
+        if (s !== null && s.status !== "done") persistSession({ ...s, status: "done" });
+        qzClose();
+      };
 
       /** 测验：整池打乱后按每轮题数切开——要把池子里的题都过一遍，不丢剩下的 */
       const startQuiz = (pool, perRound) => {
         if (pool.length === 0) return;
         const items = qzPick(pool, pool.length).map((q) => qzMakeItem(q, q.rel ?? ""));
         const size = Math.max(1, Math.min(perRound, items.length));
+        const now = Date.now();
+        persistSession({
+          version: 1,
+          id: now.toString(36) + "-" + Math.random().toString(36).slice(2, 8),
+          mode: "quiz",
+          status: "active",
+          startedAt: now,
+          updatedAt: now,
+          perRound: size,
+          items: sessionItemsOf(items),
+          answers: [],
+          mastered: [],
+        });
         setDrill(null);
         setQuizItems(items);
         setQuizAt(size);
@@ -11168,6 +11361,31 @@ ellipsis，窄列只截字不破版 */
         if (pool.length === 0) return;
         const state = qzDrillStart(pool, perRound, thr);
         const items = qzDrillRound(state).map((q) => qzMakeItem(q, q.rel ?? ""));
+        const all = pool.map((q) => qzMakeItem(q, q.rel ?? ""));
+        const now = Date.now();
+        persistSession({
+          version: 1,
+          id: now.toString(36) + "-" + Math.random().toString(36).slice(2, 8),
+          mode: "drill",
+          status: "active",
+          startedAt: now,
+          updatedAt: now,
+          perRound: state.perRound,
+          items: sessionItemsOf(all),
+          answers: [],
+          mastered: [],
+          drill: {
+            threshold: state.threshold,
+            total: state.total,
+            pool: state.pool.map((q) => qzDrillKey(q)),
+            streak: {},
+            retired: 0,
+            round: 1,
+            roundItems: items.map((it) => qzDrillKey({ ...it.q, rel: it.rel })),
+            roundStart: 0,
+            roundRetired: 0,
+          },
+        });
         setDrill(state);
         setRound(1);
         setRoundRetired(0);
@@ -11184,16 +11402,24 @@ ellipsis，窄列只截字不破版 */
       };
 
       /** 记一笔「新掌握」：作答、标记已掌握、遗忘都走这里（同一题标记后又遗忘会退回） */
-      const account = (id, outcome) => {
+      const account = (key, outcome, sid) => {
+        if (sid !== undefined && sessionRef.current?.id !== sid) return;
         if (outcome.newlyMastered === true) {
-          newMasteredRef.current.add(id);
-          roundNewRef.current.add(id);
+          newMasteredRef.current.add(key);
+          roundNewRef.current.add(key);
         } else if (outcome.mastered !== true) {
-          newMasteredRef.current.delete(id);
-          roundNewRef.current.delete(id);
+          newMasteredRef.current.delete(key);
+          roundNewRef.current.delete(key);
         }
         setTally((t0) => ({ ...t0, mastered: newMasteredRef.current.size }));
         setRoundTally((t0) => ({ ...t0, mastered: roundNewRef.current.size }));
+        const s = sessionRef.current;
+        if (s !== null && (outcome.newlyMastered === true || outcome.mastered !== true)) {
+          const next = new Set(s.mastered);
+          if (outcome.newlyMastered === true) next.add(key);
+          else if (outcome.mastered !== true) next.delete(key);
+          persistSession({ ...s, mastered: Array.from(next) });
+        }
       };
       const backToScope = () => {
         setDrill(null);
@@ -11201,6 +11427,7 @@ ellipsis，窄列只截字不破版 */
         setSession([]);
         setCursor(0);
         setChecked(null);
+        void loaderRef.current?.();
       };
       const submit = () => {
         if (item === undefined || checked !== null || qzIsAnswered(item.q, answer) === false) return;
@@ -11208,31 +11435,148 @@ ellipsis，窄列只截字不破版 */
         setTally((t0) => ({ ...t0, right: t0.right + (correct ? 1 : 0), wrong: t0.wrong + (correct ? 0 : 1) }));
         // 本轮计数两种模式都要：测验的轮次小结与刷题的小结读的是同一份
         setRoundTally((t0) => ({ ...t0, right: t0.right + (correct ? 1 : 0), wrong: t0.wrong + (correct ? 0 : 1) }));
+        const key = qzSessionKey(item.rel, item.q.id);
         if (drill !== null) {
-          // 刷题不落盘：连对只在这一次会话里算，到阈值就过关
+          // 刷题只记这一次会话的连对；会话本身落盘，中断后可继续
           const res = qzDrillAnswer(drill, { ...item.q, rel: item.rel }, correct);
+          const rr = roundRetired + (res.retiredNow === true ? 1 : 0);
+          const s = sessionRef.current;
+          if (s !== null && s.drill !== undefined) {
+            persistSession({
+              ...s,
+              answers: s.answers.concat({ key, correct, at: Date.now(), retiredNow: res.retiredNow === true }),
+              drill: {
+                ...s.drill,
+                pool: res.state.pool.map((q) => qzDrillKey(q)),
+                streak: res.state.streak,
+                retired: res.state.retired,
+                roundRetired: rr,
+              },
+            });
+          }
           setDrill(res.state);
-          if (res.retiredNow === true) setRoundRetired((n) => n + 1);
+          setRoundRetired(rr);
           setChecked({ correct, outcome: { streak: res.streak, mastered: res.retiredNow, newlyMastered: res.retiredNow } });
           return;
+        }
+        const s = sessionRef.current;
+        const sid = s?.id;
+        if (s !== null) {
+          const answers = s.answers.concat({ key, correct, at: Date.now() });
+          persistSession({ ...s, answers, status: answers.length >= s.items.length ? "done" : "active" });
         }
         setChecked({ correct, outcome: null });
         void vaultOp("/dsh-wangshu/vault/quiz-record", { rel: item.rel, id: item.q.id, correct })
           .then((outcome) => {
+            if (sid !== undefined && sessionRef.current?.id !== sid) return;
             setChecked((c) => (c !== null ? { ...c, outcome } : c));
-            account(item.q.id, outcome);
+            account(key, outcome, sid);
           })
           .catch(() => {});
       };
+      /** 继续一条未完成会话：按当前题库重读题目，改掉的跳过 */
+      const resumeSession = (s) => {
+        const resolved = qzResolveSession(s, list);
+        if (resolved.length === 0) {
+          flashToast(t("qzLoadFail"));
+          return;
+        }
+        sessionRef.current = s;
+        if (s.mode === "quiz") {
+          const plan = qzQuizPlan(s, resolved);
+          const roundKeys = new Set(plan.keys.slice(plan.roundStart, plan.quizAt));
+          newMasteredRef.current = new Set(plan.mastered);
+          roundNewRef.current = new Set(plan.mastered.filter((k) => roundKeys.has(k)));
+          setDrill(null);
+          setQuizItems(plan.items);
+          setQuizPerRound(s.perRound);
+          setQuizAt(plan.quizAt);
+          setRound(plan.round);
+          setSession(plan.sessionItems);
+          setCursor(plan.cursor);
+          setChecked(null);
+          setExplainOn(false);
+          setTally({ ...plan.tally, mastered: plan.mastered.length });
+          setRoundTally({ ...plan.roundTally, mastered: roundNewRef.current.size });
+          if (plan.done) {
+            if (s.status !== "done") persistSession({ ...s, status: "done" });
+            setStage("result");
+          } else if (plan.sessionItems[plan.cursor] !== undefined) {
+            setAnswer(qzEmptyAnswer(plan.sessionItems[plan.cursor].q));
+            setStage("session");
+          } else {
+            setStage("result");
+          }
+          return;
+        }
+        const plan = qzDrillPlan(s, resolved);
+        if (plan === null) {
+          flashToast(t("qzLoadFail"));
+          return;
+        }
+        setDrill({
+          pool: plan.pool,
+          streak: plan.streak,
+          retired: plan.retired,
+          total: plan.total,
+          threshold: plan.threshold,
+          perRound: s.perRound,
+        });
+        setRound(plan.round);
+        setRoundRetired(plan.roundRetired);
+        setTally({ ...plan.roundTally, mastered: 0 });
+        setRoundTally({ ...plan.roundTally, mastered: 0 });
+        setSession(plan.roundItems);
+        setChecked(null);
+        setExplainOn(false);
+        if (plan.done) {
+          setCursor(plan.cursor);
+          if (s.status !== "done") persistSession({ ...s, status: "done" });
+          setStage("result");
+        } else if (plan.roundComplete) {
+          setCursor(plan.cursor);
+          setStage("result");
+        } else if (plan.roundItems[plan.cursor] !== undefined) {
+          setCursor(plan.cursor);
+          setAnswer(qzEmptyAnswer(plan.roundItems[plan.cursor].q));
+          setStage("session");
+        } else {
+          setCursor(0);
+          setStage("result");
+        }
+      };
+      /** 同题重答：当前题库里还找得到的题重新开一局 */
+      const redoSession = (s) => {
+        const resolved = qzResolveSession(s, list);
+        if (resolved.length === 0) {
+          flashToast(t("qzLoadFail"));
+          return;
+        }
+        const pool = resolved.map((r) => r.q);
+        if (s.mode === "quiz") startQuiz(pool, s.perRound);
+        else startDrill(pool, s.perRound, s.drill?.threshold ?? QZ_DRILL_THRESHOLD);
+      };
+      const openHistory = () => {
+        setStage("history");
+        void loaderRef.current?.();
+      };
+
       const next = () => {
         const at = cursor + 1;
         if (at >= session.length) {
+          const s = sessionRef.current;
           if (drill !== null) {
+            if (s !== null && s.status !== "done" && drill.pool.length === 0) persistSession({ ...s, status: "done" });
             setStage("result");
             return;
           }
           // 测验：这一轮答完还有下一轮就先给小结，最后一轮才出总的小结
-          setStage(quizAt < quizItems.length ? "round" : "result");
+          if (quizAt < quizItems.length) {
+            setStage("round");
+          } else {
+            if (s !== null && s.status !== "done" && quizAt >= quizItems.length) persistSession({ ...s, status: "done" });
+            setStage("result");
+          }
           return;
         }
         setCursor(at);
@@ -11258,7 +11602,21 @@ ellipsis，窄列只截字不破版 */
       const nextRound = () => {
         if (drill === null || drill.pool.length === 0) return;
         const items = qzDrillRound(drill).map((q) => qzMakeItem(q, q.rel ?? ""));
-        setRound((n) => n + 1);
+        const nextRoundNo = round + 1;
+        const s = sessionRef.current;
+        if (s !== null && s.drill !== undefined) {
+          persistSession({
+            ...s,
+            drill: {
+              ...s.drill,
+              round: nextRoundNo,
+              roundItems: items.map((it) => qzSessionKey(it.rel, it.q.id)),
+              roundStart: s.answers.length,
+              roundRetired: 0,
+            },
+          });
+        }
+        setRound(nextRoundNo);
         setRoundRetired(0);
         setSession(items);
         setCursor(0);
@@ -11270,19 +11628,25 @@ ellipsis，窄列只截字不破版 */
       };
       const markMastered = () => {
         if (item === undefined || drill !== null) return;
+        const key = qzSessionKey(item.rel, item.q.id);
+        const sid = sessionRef.current?.id;
         void vaultOp("/dsh-wangshu/vault/quiz-mark", { rel: item.rel, id: item.q.id })
           .then((outcome) => {
+            if (sid !== undefined && sessionRef.current?.id !== sid) return;
             setChecked((c) => (c !== null ? { ...c, outcome } : c));
-            account(item.q.id, outcome);
+            account(key, outcome, sid);
           })
           .catch(() => {});
       };
       const forget = () => {
         if (item === undefined || drill !== null) return;
+        const key = qzSessionKey(item.rel, item.q.id);
+        const sid = sessionRef.current?.id;
         void vaultOp("/dsh-wangshu/vault/quiz-forget", { rel: item.rel, id: item.q.id })
           .then((outcome) => {
+            if (sid !== undefined && sessionRef.current?.id !== sid) return;
             setChecked((c) => (c !== null ? { ...c, outcome } : c));
-            account(item.q.id, outcome);
+            account(key, outcome, sid);
           })
           .catch(() => {});
       };
@@ -11291,7 +11655,21 @@ ellipsis，窄列只截字不破版 */
         if (item === undefined || drill === null) return;
         const q = { ...item.q, rel: item.rel };
         const after = qzDrillPass(drill, q);
-        if (after.retired > drill.retired) setRoundRetired((n) => n + 1);
+        const rr = roundRetired + (after.retired > drill.retired ? 1 : 0);
+        const s = sessionRef.current;
+        if (s !== null && s.drill !== undefined) {
+          persistSession({
+            ...s,
+            drill: {
+              ...s.drill,
+              pool: after.pool.map((x) => qzDrillKey(x)),
+              streak: after.streak,
+              retired: after.retired,
+              roundRetired: rr,
+            },
+          });
+        }
+        setRoundRetired(rr);
         setDrill(after);
         setChecked((c) => (c !== null ? { ...c, outcome: { streak: after.threshold, mastered: true, newlyMastered: true } } : c));
       };
@@ -11301,7 +11679,21 @@ ellipsis，窄列只截字不破版 */
         const q = { ...item.q, rel: item.rel };
         const wasRetired = drill.pool.some((x) => qzDrillKey(x) === qzDrillKey(q)) === false;
         const after = qzDrillReset(drill, q);
-        if (wasRetired) setRoundRetired((n) => Math.max(0, n - 1));
+        const rr = wasRetired ? Math.max(0, roundRetired - 1) : roundRetired;
+        const s = sessionRef.current;
+        if (s !== null && s.drill !== undefined) {
+          persistSession({
+            ...s,
+            drill: {
+              ...s.drill,
+              pool: after.pool.map((x) => qzDrillKey(x)),
+              streak: after.streak,
+              retired: after.retired,
+              roundRetired: rr,
+            },
+          });
+        }
+        setRoundRetired(rr);
         setDrill(after);
         setChecked((c) => (c !== null ? { ...c, outcome: { streak: 0, mastered: false, newlyMastered: false } } : c));
       };
@@ -11356,12 +11748,22 @@ ellipsis，窄列只截字不破版 */
           canEdit: true,
           pages: list,
           progress: progress,
+          sessions: sessions ?? [],
           setupAsk,
           setSetupAsk,
           onStart: startQuiz,
           onDrill: startDrill,
           onEdit: (pageRel) => qzOpen({ kind: "page", path: joinRelPath(root, pageRel), title: pageRel.split("/").pop() ?? pageRel }),
+          onContinue: resumeSession,
+          onOpenHistory: openHistory,
           onClose: qzClose,
+        });
+      } else if (stage === "history") {
+        node = jsxRuntime.jsx(VaultQuizHistory, {
+          sessions: sessions ?? [],
+          onBack: () => setStage("scope"),
+          onContinue: resumeSession,
+          onRedo: redoSession,
         });
       } else if (stage === "edit" && isPage === true) {
         node = jsxRuntime.jsx(VaultQuizQuestions, {
@@ -11517,7 +11919,7 @@ ellipsis，窄列只截字不破版 */
           jsxRuntime.jsx("div", { className: "dshk-quiz-sub", children: t("qzAccuracy").replace("{p}", String(pct)) }),
           jsxRuntime.jsxs("div", { className: "dshk-quiz-row", children: [
             jsxRuntime.jsx("button", { type: "button", className: "dshk-btn-cancel", onClick: backToScope, children: t("qzAgain") }),
-            jsxRuntime.jsx("button", { type: "button", className: "dshk-btn-primary", onClick: qzClose, children: t("qzDone") }),
+            jsxRuntime.jsx("button", { type: "button", className: "dshk-btn-primary", onClick: finishSession, children: t("qzDone") }),
           ] }),
         ] });
       } else if (stage === "result" && drill !== null) {
@@ -11532,7 +11934,7 @@ ellipsis，窄列只截字不破版 */
             ? t("qzDrillAllDone").replace("{t}", String(drill.total))
             : t("qzDrillRest").replace("{n}", String(drill.pool.length)).replace("{r}", String(drill.retired)).replace("{t}", String(drill.total)) }),
           jsxRuntime.jsxs("div", { className: "dshk-quiz-row", children: [
-            jsxRuntime.jsx("button", { type: "button", className: "dshk-btn-cancel", onClick: qzClose, children: t("qzDone") }),
+            jsxRuntime.jsx("button", { type: "button", className: "dshk-btn-cancel", onClick: finishSession, children: t("qzDone") }),
             jsxRuntime.jsx("button", { type: "button", className: "dshk-btn-primary", disabled: drill.pool.length === 0, onClick: nextRound, children: t("qzNextRound") }),
           ] }),
         ] });
@@ -11552,7 +11954,7 @@ ellipsis，窄列只截字不破版 */
     // ── 范围设置（测验 / 刷题两个入口）：页面入口锁一页；范围入口多一层页面勾选。
     //   每轮题数在点下入口后的开局对话框里现填（测验只问这一项；刷题再问过关连对），
     //   掌握阈值只读（整库一份，改它按新阈值重判已掌握）──
-    function VaultQuizScope({ isPage, canEdit, pages, progress, onStart, onDrill, onEdit, onClose, setupAsk, setSetupAsk }) {
+    function VaultQuizScope({ isPage, canEdit, pages, progress, sessions, onStart, onDrill, onEdit, onContinue, onOpenHistory, onClose, setupAsk, setSetupAsk }) {
       const [status, setStatus] = react.useState("unmastered");
       const [kinds, setKinds] = react.useState(QZ_KINDS.slice());
       // null = 跟着页面清单走（新页立刻参与出题）；动过就以此为准
@@ -11562,6 +11964,8 @@ ellipsis，窄列只截字不破版 */
       const list = pages ?? [];
       const progressMap = progress?.progress ?? {};
       const threshold = progress?.threshold ?? QZ_DEFAULT_THRESHOLD;
+      const activeSessions = (sessions ?? []).filter((s) => s.status === "active");
+      const doneCount = (sessions ?? []).filter((s) => s.status === "done").length;
       const chosen = isPage === true || picked === null ? list : list.filter((p) => picked.includes(p.rel));
       const pool = qzFilterKinds(qzFilterStatus(qzQuestionsOf(chosen), status, progressMap), kinds);
       const total = qzStatOf(qzQuestionsOf(list), progressMap);
@@ -11584,6 +11988,27 @@ ellipsis，窄列只截字不破版 */
           jsxRuntime.jsx("span", { children }),
         ] });
       return jsxRuntime.jsxs("div", { children: [
+        activeSessions.length > 0
+          ? jsxRuntime.jsxs("div", { children: [
+              jsxRuntime.jsxs("div", { className: "dshk-quiz-row", children: [
+                jsxRuntime.jsx("span", { className: "dshk-quiz-label", style: { margin: 0 }, children: "未完成" }),
+                jsxRuntime.jsx("span", { className: "dshk-quiz-gap" }),
+                jsxRuntime.jsx("span", { className: "dshk-quiz-sub", children: "最多保留 3 条" }),
+              ] }),
+              activeSessions.map((s) => {
+                const p = qzSessionProgress(s);
+                const stat = qzSessionStats(s);
+                return jsxRuntime.jsxs("div", { className: "dshk-quiz-row", children: [
+                  jsxRuntime.jsx("span", { className: "dshk-quiz-kind", children: s.mode === "quiz" ? "测验" : "刷题" }),
+                  jsxRuntime.jsxs("span", { className: "dshk-quiz-grow", style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, children: [
+                    "第 " + p.round + " 轮 · " + p.inRound + "/" + p.roundTotal,
+                    jsxRuntime.jsx("span", { className: "dshk-quiz-sub", children: "　" + qzSessionWhen(s.updatedAt) + " · 对 " + stat.right + " 错 " + stat.wrong }),
+                  ] }),
+                  jsxRuntime.jsx("button", { type: "button", className: "dshk-btn-cancel", onClick: () => onContinue(s), children: "继续" }),
+                ] }, s.id);
+              }),
+            ] })
+          : null,
         isPage === false && list.length > 0
           ? jsxRuntime.jsxs(jsxRuntime.Fragment, { children: [
               jsxRuntime.jsxs("div", { className: "dshk-quiz-row", children: [
@@ -11655,6 +12080,9 @@ ellipsis，窄列只截字不破版 */
         jsxRuntime.jsxs("div", { className: "dshk-quiz-foot", children: [
           jsxRuntime.jsx("span", { className: "dshk-quiz-sub", children: t("qzPoolInfo").replace("{n}", String(pool.length)) }),
           jsxRuntime.jsxs("div", { className: "dshk-quiz-foctr", children: [
+            (sessions ?? []).length > 0
+              ? jsxRuntime.jsx("button", { type: "button", className: "dshk-quiz-mini", onClick: onOpenHistory, children: doneCount > 0 ? "答题记录 " + doneCount : "答题记录" })
+              : null,
             jsxRuntime.jsx("button", { type: "button", className: "dshk-btn-cancel", onClick: onClose, children: t("qzCancel") }),
             // 两个入口都先问每轮题数：测验按它切轮（整池过完），刷题按它每轮抽；
             // 刷题的过关连对只这一次会话有效，默认 3（测验的掌握阈值是整库一份）
@@ -11701,6 +12129,69 @@ ellipsis，窄列只截字不破版 */
             ] }),
           ],
         }),
+      ] });
+    }
+
+    // 答题记录页：未完成（继续）与最近完成（同题重答）+ 正确率
+    function VaultQuizHistory({ sessions, onBack, onContinue, onRedo }) {
+      const active = (sessions ?? []).filter((s) => s.status === "active");
+      const done = (sessions ?? []).filter((s) => s.status === "done");
+      let right = 0;
+      let wrong = 0;
+      const byType = { single: { right: 0, wrong: 0 }, multi: { right: 0, wrong: 0 }, judge: { right: 0, wrong: 0 }, blank: { right: 0, wrong: 0 } };
+      for (const s of done) {
+        const st = qzSessionStats(s);
+        right += st.right;
+        wrong += st.wrong;
+        for (const k of QZ_KINDS) {
+          byType[k].right += st.byType[k].right;
+          byType[k].wrong += st.byType[k].wrong;
+        }
+      }
+      const answered = right + wrong;
+      const row = (s, isActive) => {
+        const st = qzSessionStats(s);
+        const p = qzSessionProgress(s);
+        return jsxRuntime.jsxs("div", { className: "dshk-quiz-row", children: [
+          jsxRuntime.jsx("span", { className: "dshk-quiz-kind", children: s.mode === "quiz" ? "测验" : "刷题" }),
+          jsxRuntime.jsxs("span", { className: "dshk-quiz-grow", style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, children: [
+            isActive ? "第 " + p.round + " 轮 · " + p.inRound + "/" + p.roundTotal : st.total + " 题",
+            jsxRuntime.jsx("span", { className: "dshk-quiz-sub", children: "　" + qzSessionWhen(s.updatedAt) + " · 对 " + st.right + " 错 " + st.wrong + " · " + st.accuracy + "%" + (s.mode === "quiz" ? " · 新掌握 " + st.mastered : " · 过关 " + st.retired) }),
+          ] }),
+          isActive
+            ? jsxRuntime.jsx("button", { type: "button", className: "dshk-btn-cancel", onClick: () => onContinue(s), children: "继续" })
+            : jsxRuntime.jsx("button", { type: "button", className: "dshk-btn-cancel", onClick: () => onRedo(s), children: "再做" }),
+        ] }, s.id);
+      };
+      return jsxRuntime.jsxs("div", { children: [
+        jsxRuntime.jsxs("div", { className: "dshk-quiz-row", children: [
+          jsxRuntime.jsx("span", { className: "dshk-quiz-h2", style: { margin: 0 }, children: "答题记录" }),
+          jsxRuntime.jsx("span", { className: "dshk-quiz-gap" }),
+          jsxRuntime.jsx("button", { type: "button", className: "dshk-btn-cancel", onClick: onBack, children: "返回" }),
+        ] }),
+        (sessions ?? []).length === 0 ? jsxRuntime.jsx("div", { className: "dshk-quiz-hint", children: "还没有答题记录。" }) : null,
+        active.length > 0
+          ? jsxRuntime.jsxs("div", { children: [
+              jsxRuntime.jsx("div", { className: "dshk-quiz-label", children: "未完成" }),
+              active.map((s) => row(s, true)),
+            ] })
+          : null,
+        done.length > 0
+          ? jsxRuntime.jsxs("div", { children: [
+              jsxRuntime.jsxs("div", { className: "dshk-quiz-row", children: [
+                jsxRuntime.jsx("span", { className: "dshk-quiz-label", style: { margin: 0 }, children: "最近完成" }),
+                jsxRuntime.jsx("span", { className: "dshk-quiz-gap" }),
+                jsxRuntime.jsx("span", { className: "dshk-quiz-sub", children: answered > 0 ? "最近 " + done.length + " 次 · 正确率 " + qzAccuracyOf({ right, wrong }) + "%（" + right + "/" + answered + "）" : "最近 " + done.length + " 次" }),
+              ] }),
+              done.map((s) => row(s, false)),
+              answered > 0
+                ? jsxRuntime.jsx("div", { className: "dshk-quiz-row", children: QZ_KINDS.filter((k) => byType[k].right + byType[k].wrong > 0).map((k) => {
+                    const n = byType[k].right + byType[k].wrong;
+                    return jsxRuntime.jsx("span", { className: "dshk-quiz-sub", children: qzKindLabel(k) + " " + Math.round((byType[k].right / n) * 100) + "%" }, k);
+                  }) })
+                : null,
+            ] })
+          : null,
       ] });
     }
 

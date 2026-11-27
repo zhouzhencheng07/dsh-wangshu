@@ -1226,7 +1226,7 @@ export async function deleteEntries(root: string, paths: unknown[]): Promise<{ d
     } else {
       for (const q of extras) {
         try {
-          await fs.promises.rm(q, { force: true })
+          await fs.promises.rm(q, { recursive: true, force: true })
         } catch {
           /* 伴生文件删不掉不挡删除本身 */
         }

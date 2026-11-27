@@ -54,6 +54,47 @@ export interface QuizOutcome {
     mastered: boolean;
     newlyMastered: boolean;
 }
+/** 一次答题里的一道题（只存身份，不存题面） */
+export interface QuizSessionItem {
+    rel: string;
+    id: string;
+    /** single / multi / judge / blank */
+    type: string;
+}
+/** 一次作答（按提交顺序追加；key = rel|id） */
+export interface QuizSessionAnswer {
+    key: string;
+    correct: boolean;
+    at: number;
+    /** 刷题：这一答是否刚好让这道题过关 */
+    retiredNow?: boolean;
+}
+/** 刷题会话的可续状态 */
+export interface QuizDrillState {
+    threshold: number;
+    total: number;
+    pool: string[];
+    streak: Record<string, number>;
+    retired: number;
+    round: number;
+    roundItems: string[];
+    roundStart: number;
+    roundRetired: number;
+}
+/** 一次答题（一个 JSON 文件；未完成 3 条、完成 5 条） */
+export interface QuizSession {
+    version: number;
+    id: string;
+    mode: 'quiz' | 'drill';
+    status: 'active' | 'done';
+    startedAt: number;
+    updatedAt: number;
+    perRound: number;
+    items: QuizSessionItem[];
+    answers: QuizSessionAnswer[];
+    mastered: string[];
+    drill?: QuizDrillState;
+}
 /** 题目与掌握度的指纹：范围内的文件数 + 最新 mtime */
 export interface QuizRevision {
     files: number;
@@ -74,10 +115,10 @@ export declare function quizPath(root: string, rel: string): string;
 export declare function progressPath(root: string, rel: string): string;
 /** 页面文件绝对路径 → 同目录的题目文件（改名 / 移动 / 删除都从页面文件推） */
 export declare function siblingOf(pageFile: string): string | null;
-/** 页面改名 / 移动后把题目与掌握度文件也搬过去（没有就什么都不做）。
+/** 页面改名 / 移动后把题目、掌握度与答题记录也搬过去（没有就什么都不做）。
  *  目录的改名 / 移动不用调它——.quiz/ 在目录体内，跟着目录一起走。 */
 export declare function followPage(oldPage: string, newPage: string): void;
-/** 页面被删除时，它的题目与掌握度文件也要一起进回收站（存在几个回几个） */
+/** 页面被删除时，它的题目、掌握度与答题记录也要一起进回收站（存在几个回几个） */
 export declare function siblingsForDelete(pageFile: string): string[];
 /** 题目 id：内容哈希，前 16 位小写十六进制 */
 export declare function questionId(q: QuizQuestion): string;
@@ -104,6 +145,10 @@ export declare function revision(root: string, rel: string | null, dir: string |
 export declare function readSettings(root: string): QuizSettings;
 /** 回前端的掌握度：rel 给一页，否则 dir（"" = 整库）递归汇总 + 全局阈值 */
 export declare function readProgress(root: string, rel: string | null, dir: string | null): QuizProgressDto;
+/** 一个范围的答题记录：未完成在前、最近更新的在前；各留 3 / 5 条 */
+export declare function readSessions(root: string, rel: string | null, dir: string | null): QuizSession[];
+/** 写一条答题记录（整份交来；落盘前补时间戳），顺手淘汰超出保留数的旧记录 */
+export declare function saveSession(root: string, rel: string | null, dir: string | null, raw: unknown): QuizSession;
 /** 记一次作答：答对连击 +1（达阈值即掌握），答错连击归零并撤销掌握。
  *  同一天再答对照样涨连击（题照刷、掌握跟手）；lastDay 只记最近一次答对日。
  *  today 只给单测注入。 */

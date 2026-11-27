@@ -71,9 +71,11 @@ import {
   readPage,
   readProgress,
   readScope,
+  readSessions,
   record,
   revision,
   savePage,
+  saveSession,
   setQuizWarn,
   setThreshold,
 } from './quiz.ts'
@@ -657,6 +659,19 @@ export async function apply(ctx: KitCtx, config: KitSettings = {}): Promise<void
         if (typeof body.value !== 'number' || !Number.isFinite(body.value)) throw new Error('阈值必须是数字')
         return { threshold: setThreshold(root, body.value) }
       })
+      vaultRoute(
+        '/dsh-wangshu/vault/quiz-sessions',
+        quizRead((url, root) => ({
+          items: readSessions(root, url.searchParams.get('rel'), url.searchParams.get('dir')),
+        })),
+      )
+      vaultPost(
+        '/dsh-wangshu/vault/quiz-session-save',
+        (body, root) => ({
+          session: saveSession(root, body.rel === null || body.rel === undefined ? null : String(body.rel), body.dir === null || body.dir === undefined ? null : String(body.dir), body.session),
+        }),
+        VAULT_QUIZ_LIMIT,
+      )
 
       // ── 学习 / 复习端点（./study.ts + ./study-events.ts）──
       //   记录在页面所在目录 .study/<页名>.json（点前缀目录不进索引与树，与桌面端同一份
