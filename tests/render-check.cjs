@@ -347,7 +347,21 @@ check("ScheduleTasksPanel 渲染清单壳（标题带行数 + 今日/近三日/�
   );
 }
 check("计时入口在侧栏日程 tab 顶部（新建 + 开始计时两枚）", barBtns.length === 2);
-check("标题与计时入口同一行（两枚钮挂在表头行里）", headRows.length === 1);
+check("标题与计时入口同一行（几枚钮都挂在表头行里）", headRows.length === 1);
+{
+  const weekBtns = callLog.filter((c) => c[2] && c[2].className === "dshk-sched-weekbtn");
+  check(
+    "周视图入口在日程表头（点了只把右栏日程签带到前台）",
+    weekBtns.length === 1 && /周视图|Week view/.test(String(weekBtns[0][2]["aria-label"])) &&
+      typeof weekBtns[0][2].onClick === "function",
+  );
+  comps.rightbarSeat.set(false);
+  callLog = [];
+  comps.ScheduleTasksPanel({});
+  const weekOff = callLog.filter((c) => c[2] && c[2].className === "dshk-sched-weekbtn");
+  check("右栏不在场时不画周视图入口（点了不会有东西出来）", weekOff.length === 0);
+  comps.rightbarSeat.set(true);
+}
 // 预置 useScheduleData 的数据槽（0）让清单真出行：标题 + 截止徽章 + 行尾动作
 stateSeq = 0;
 stateStore.clear();
@@ -1910,6 +1924,11 @@ check(
   "日程不做专属快捷键（schedIdxOpen/schedShortcut/ScheduleIndexView 全链不存在）",
   !src.includes("schedIdxOpen") && !src.includes("schedShortcut") && !src.includes("cfgSchedShortcut") && !src.includes("ScheduleIndexView"),
 );
+check(
+  "切日程 tab 不再自动开右栏周视图（入口是清单表头那枚按钮）",
+  !src.includes('if (next === "schedule") openRightbarTab("schedule")'),
+);
+
 // 右栏开始页不再给日程条目：入口 = 左栏 tab 条与快捷键，guide 与那条词条都退场
 check(
   "右栏开始页条目已退场（日程不给 guide，词条一并消失）",

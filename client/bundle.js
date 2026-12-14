@@ -1658,6 +1658,9 @@ ellipsis，窄列只截字不破版 */
 .dshk-sched-todobar{display:flex;align-items:center;gap:6px;flex:none;min-width:0}
 .dshk-sched-actionbtn{appearance:none;border:1px solid var(--dsw-alias-border-l2);background:none;color:var(--dsw-alias-label-secondary);font:inherit;font-size:11px;line-height:1;padding:4px 8px;border-radius:6px;cursor:pointer}
 .dshk-sched-actionbtn:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
+/* 日程表头上的「周视图」入口：与知识库首页那几枚小胶囊同一副样子 */
+.dshk-sched-weekbtn{appearance:none;border:1px solid var(--dsw-alias-border-l2);background:none;color:var(--dsw-alias-label-secondary);font:inherit;font-size:11px;line-height:1;padding:4px 9px;border-radius:6px;cursor:pointer;white-space:nowrap}
+.dshk-sched-weekbtn:hover{color:var(--dsw-alias-brand-primary);border-color:var(--dsw-alias-brand-primary)}
 .dshk-sched-running{font-size:11px;color:var(--dsw-alias-brand-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dshk-sched-taskcheck{flex:none;width:13px;height:13px;margin:0;accent-color:var(--dsw-alias-brand-primary);cursor:pointer}
 .dshk-sched-tasktitle.is-link{cursor:pointer}
@@ -2423,6 +2426,7 @@ ellipsis，窄列只截字不破版 */
       scVault: "知识库 · 日程",
       scVaultOff: "知识库已在配置页关闭",
       schedTab: "日程",
+      schedWeekView: "周视图",
       schedToday: "今天",
       schedNoDue: "无期限",
       schedTasks: "待办",
@@ -2864,6 +2868,7 @@ ellipsis，窄列只截字不破版 */
       scVault: "Vault · Schedule",
       scVaultOff: "Vault is switched off in the config page",
       schedTab: "Schedule",
+      schedWeekView: "Week view",
       schedToday: "Today",
       schedNoDue: "No due date",
       schedTasks: "Tasks",
@@ -4800,6 +4805,8 @@ ellipsis，窄列只截字不破版 */
 
     function ScheduleTasksPanel() {
       const { data, loadFail } = useScheduleData(false);
+      // 右栏不在场（没选会话 / 全局面板在前台）时「周视图」入口不画——点了也不会有东西出来
+      const weekSeat = useRightbarSeat();
       const [scope, setScope] = react.useState(schedTodoScopeSaved);
       // 三个浮层各管一件事：新建/编辑条目、起表（挂待办或独立）、行尾动作的错误提示
       const [editEv, setEditEv] = react.useState(null);
@@ -5082,6 +5089,11 @@ ellipsis，窄列只截字不破版 */
                     jsxRuntime.jsx("span", { className: "dshk-sched-running", children: `${t("schedTimerRunning")} ${schedClockOf(running.start)}` }) })
                 : jsxRuntime.jsx(KitTip, { label: t("schedTimerPick"), children:
                     jsxRuntime.jsx("button", { type: "button", className: "dshk-sched-actionbtn", "aria-label": t("schedTimerStart"), onClick: () => setTimerOpen(true), children: `▶ ${t("schedTimerStart")}` }) }),
+              // 右栏周视图的入口就在这里：切左栏 tab 不再顺手把签带出来
+              weekSeat
+                ? jsxRuntime.jsx(KitTip, { label: t("schedWeekView"), children:
+                    jsxRuntime.jsx("button", { type: "button", className: "dshk-sched-weekbtn", "aria-label": t("schedWeekView"), onClick: () => openRightbarTab("schedule"), children: `▦ ${t("schedWeekView")}` }) })
+                : null,
             ] }),
           ] }),
           jsxRuntime.jsx("div", { className: "dshk-sched-scopes", children: SCHED_TODO_SCOPES.map((s) =>
@@ -9433,7 +9445,7 @@ ellipsis，窄列只截字不破版 */
      *  portal 投递方（VaultRootView）填内容 */
     /** 侧栏浏览区（知识库 · 日程 共占的那一格）：顶部两个 tab 切换，面板本体
      *  由 tab 决定——知识库 = 目录索引宿主（VaultRootView 单实例 portal 进来），
-     *  日程 = 待办清单。点日程 tab 顺带把右栏网格签带到眼前（网格才是日程主区）。
+     *  日程 = 待办清单（右栏周视图的入口在清单表头那枚「周视图」，切 tab 不带签）。
      *  owner.wide=false（侧栏收成铁轨）时不渲染。 */
     function SidebarVaultIndex(owner) {
       const side = owner ?? {};
@@ -9443,7 +9455,6 @@ ellipsis，窄列只截字不破版 */
       // tab 条只切不收：整格的开合归那条快捷键（与官方会话列表的互斥面）
       const pick = (next) => {
         if (next === tab) return;
-        if (next === "schedule") openRightbarTab("schedule");
         setKitUi(sidebarViewPatch(next));
       };
       const tabBtn = (key, label, icon) =>
