@@ -915,11 +915,24 @@ window.__ModuleLoader__.load({
     // 官方打开文件签的公开通道是 sidebarRight.openResource(地址)（官方文件树与
     // 对话文件 chip 都走它）；文件签由宿主 documentpreview 以 `text` 类型认领
     // `dsh-resource://file/**`。地址 = session 域 + 会话 id + 路径，编码复刻官方
-    // fileAddressFor：反斜杠归 /、剥前导 ./；cwd 内剥成相对，cwd 外保留绝对；
-    // 逐段 encodeURIComponent、`:` 保留字面量（Windows 盘符）。会话未选中时
-    // 无从定位工作区，放弃。
-    /** 官方文件签的地址（`dsh-resource://file/session/<会话id>/<路径>`）：开签与
-     *  问宿主「这个文件什么版本」共用同一个地址。会话未选中时无从定位工作区，返回 null */
+    // fileAddressFor：反斜杠归 /、剥前导 ./；路径必须是绝对路径（宿主读端点只收
+    // 绝对路径），会话 cwd 只用来把相对入参补成绝对。会话未选中时无从定位工作区，放弃。
+    /** 文件地址里的路径：绝对路径（POSIX / 盘符 / UNC）保留，相对路径按会话 cwd 补成绝对 */
+    function fileAddressPath(cwd, path) {
+      let norm = String(path).replace(/\\/g, "/").replace(/^(?:\.\/)+/, "");
+      const absolute = norm.startsWith("/") || /^[A-Za-z]:\//.test(norm) || norm.startsWith("//");
+      if (!absolute && cwd) {
+        const base = String(cwd).replace(/\\/g, "/").replace(/[\\/]+$/, "");
+        norm = `${base}/${norm.replace(/^(?:\.?\/)+/, "")}`;
+      }
+      return norm;
+    }
+    /** 官方文件签地址（`dsh-resource://file/session/<会话id>/<绝对路径>`）：逐段编码，盘符冒号保留字面量 */
+    function fileAddressOf(sessionId, cwd, path) {
+      const seg = (s) => encodeURIComponent(s).replace(/%3A/gi, ":");
+      return `dsh-resource://file/session/${seg(sessionId)}/${fileAddressPath(cwd, path).split("/").map(seg).join("/")}`;
+    }
+    /** 开签与问宿主「这个文件什么版本」共用同一个地址；会话未选中时返回 null */
     function fileAddressFor(path) {
       const list = sessionsSvc && typeof sessionsSvc.list?.getSnapshot === "function" ? sessionsSvc.list.getSnapshot() : null;
       const sessionId = mainRowOf(list)?.id;
@@ -929,15 +942,9 @@ window.__ModuleLoader__.load({
         const util = require("@deepseek-ai/dsh-util-workspace-path");
         if (util && typeof util.fileAddressFor === "function") return util.fileAddressFor(sessionId, cwd, path);
       } catch (e) {
-        /* 平台模块缺位：走下面的本地复刻 */
+        /* 平台模块缺位：走下面的本地实现 */
       }
-      // 复刻官方编码；cwd 前缀比较有意不分大小写——盘符大小写不一致时剥成
-      // 相对路径（session 域按会话 cwd 解析），官方的大小写敏感版会落成绝对路径
-      const seg = (s) => encodeURIComponent(s).replace(/%3A/gi, ":");
-      let norm = String(path).replace(/\\/g, "/").replace(/^(?:\.\/)+/, "");
-      const cwdNorm = cwd ? String(cwd).replace(/\\/g, "/").replace(/[\\/]+$/, "") : null;
-      if (cwdNorm && norm.toLowerCase().startsWith(`${cwdNorm.toLowerCase()}/`)) norm = norm.slice(cwdNorm.length + 1);
-      return `dsh-resource://file/session/${seg(sessionId)}/${norm.split("/").map(seg).join("/")}`;
+      return fileAddressOf(sessionId, cwd, path);
     }
     function openOfficialFile(path, line) {
       // seat 不在场 = 右栏不画（全局面板在前台 / 没选会话）：开签必抛
@@ -16032,6 +16039,7 @@ body.dshk-hide-official-files [data-sidebar-right-guide-entry="files"]{display:n
     exports.ChevronIcon = ChevronIcon;
     exports.OfficialIcon = OfficialIcon;
     exports.openTreeFile = openTreeFile;
+    exports.fileAddressOf = fileAddressOf;
     exports.registerNavIcon = registerNavIcon;
     // 组件模块执行（files/monitor/search/vault/phone）：必须在
     // kitBase 浅拷贝与 root 设施都挂上 exports 之后——组件体执行期会读 dock.createConfigPage 等成员

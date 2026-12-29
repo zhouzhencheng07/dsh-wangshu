@@ -112,7 +112,7 @@ const RETURN = "return module.exports;";
 const rootReturn = body.lastIndexOf(RETURN);
 if (rootReturn < 0) { console.log("FATAL: no root return"); process.exit(2); }
 const wrapper = body.slice(0, rootReturn) +
-  "return Object.assign({ KitSurfaces, SideFormBar, SideFormSessions, TreeRowMenu, closeFeatureTab, sidebarViewPatch, kitGetJson, kitPostJson, kitJson, setKitUi, closeRightbarTab, openOfficialFile, openTreeFile }, kitBase, exports.vault, exports.phone);" +
+  "return Object.assign({ KitSurfaces, SideFormBar, SideFormSessions, TreeRowMenu, closeFeatureTab, sidebarViewPatch, kitGetJson, kitPostJson, kitJson, setKitUi, closeRightbarTab, openOfficialFile, openTreeFile, fileAddressOf }, kitBase, exports.vault, exports.phone);" +
   body.slice(rootReturn + RETURN.length);
 const harness = new Function("require", wrapper);
 const reactDomStub = {
@@ -484,6 +484,16 @@ check("openVaultPageAndDock 同样不写激活位", comps.getKitUi().activeFeatu
     /attachSeatSignal\("mounted", c\.sidebarRight && c\.sidebarRight\.mounted\)/.test(src) && /attachSeatSignal\("panel", c\.layout && c\.layout\.panelInfo\)/.test(src),
   );
   check("知识库命令的非在场分支 blocked 带说明（同构行为由 files 侧命令覆盖）", /if \(!rightbarSeat\.available\) return \{ status: "blocked", reason: t\("scNoSeat"\) \};/.test(src));
+}
+// 文件签地址：宿主文件读端点只收绝对路径，工作区内路径不能再剥成相对
+{
+  const a = (s, c, p) => comps.fileAddressOf(s, c, p);
+  check("文件地址：工作区绝对路径原样保留", a("s1", "D:/w", "D:/w/a.md") === "dsh-resource://file/session/s1/D:/w/a.md");
+  check("文件地址：相对路径按会话 cwd 补成绝对", a("s1", "D:/w", "a/b.md") === "dsh-resource://file/session/s1/D:/w/a/b.md");
+  check("文件地址：Windows 反斜杠归一 + 补 cwd", a("s1", "D:\\w\\", ".\\a\\b.md") === "dsh-resource://file/session/s1/D:/w/a/b.md");
+  check("文件地址：POSIX 与逐段编码", a("s 1", "/home/u/w", "src/中 文.ts") === "dsh-resource://file/session/s%201//home/u/w/src/%E4%B8%AD%20%E6%96%87.ts");
+  check("文件地址：UNC 绝对路径保留", a("s1", "D:/w", "\\\\server\\share\\a.md") === "dsh-resource://file/session/s1///server/share/a.md");
+  check("文件地址：无 cwd 的相对路径不强拼", a("s1", "", "a.md") === "dsh-resource://file/session/s1/a.md");
 }
 
 // 6.6) 知识库纯函数：frontmatter 拆分 / 解析优先级 / 反链
