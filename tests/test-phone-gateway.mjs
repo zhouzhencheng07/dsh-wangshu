@@ -53,6 +53,7 @@ const check = (label, ok) => {
 
 /** 起一个回显上游：GET 回显收到的 host/origin/cookie 头；POST 回显请求体；/ws 升级回 101 并回声 */
 function startUpstream() {
+  let sessionListCalls = 0
   return new Promise((resolve) => {
     const server = http.createServer((req, res) => {
       if (req.method === 'GET' && req.url === '/page') {
@@ -83,6 +84,18 @@ function startUpstream() {
         res.end('data: hello\n\n')
         return
       }
+      if (req.method === 'POST' && req.url === '/api/session/list') {
+        const listChunks = []
+        req.on('data', (c) => listChunks.push(c))
+        req.on('end', () => {
+          sessionListCalls += 1
+          let rpcId = ''
+          try { rpcId = JSON.parse(Buffer.concat(listChunks).toString('utf8')).rpcId } catch { /* 保持空 */ }
+          res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+          res.end(JSON.stringify({ type: 'server-response', rpcId, result: { ok: true, value: { items: [{ sessionId: `call-${sessionListCalls}` }], padding: 'x'.repeat(2000) } } }))
+        })
+        return
+      }
       const chunks = []
       req.on('data', (c) => chunks.push(c))
       req.on('end', () => {
@@ -103,7 +116,7 @@ function startUpstream() {
       socket.write(`upstream-ws-host:${req.headers.host ?? ''}\n`)
       socket.pipe(socket)
     })
-    server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port }))
+    server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port, sessionListCalls: () => sessionListCalls }))
   })
 }
 
@@ -214,6 +227,25 @@ try {
   check('POST 方法与体原样到达上游', seen.method === 'POST' && seen.body === 'payload-中文')
   // query 原样转发
   check('query 原样转发', r.status === 200)
+
+  // ── session/list 缓存：首次落缓存，命中立即返回旧结果并后台刷新，rpcId 按本次请求重写 ──
+  {
+    const listBody = (rpcId) => JSON.stringify({ type: 'client-request', rpcId, method: 'session/list', payload: { args: { _request: {} } } })
+    const r1 = await request(gwPort, { path: '/api/session/list', method: 'POST', headers: { cookie: cookieHeader, 'content-type': 'application/json', 'accept-encoding': 'gzip' }, body: listBody('rpc-1') })
+    const d1 = JSON.parse(zlib.gunzipSync(r1.raw).toString('utf8'))
+    check('session/list：首次同步上游并落缓存（压缩响应可解）', r1.headers['content-encoding'] === 'gzip' && upstream.sessionListCalls() === 1 && d1.rpcId === 'rpc-1' && d1.result.value.items[0].sessionId === 'call-1')
+    const t0 = Date.now()
+    const r2 = await request(gwPort, { path: '/api/session/list', method: 'POST', headers: { cookie: cookieHeader, 'content-type': 'application/json' }, body: listBody('rpc-2') })
+    const d2 = JSON.parse(r2.body)
+    check('session/list：命中缓存立即返回上一份结果、按本次 rpcId 重写', r2.status === 200 && d2.rpcId === 'rpc-2' && d2.result.value.items[0].sessionId === 'call-1' && Date.now() - t0 < 1000)
+    for (let i = 0; i < 100 && upstream.sessionListCalls() < 2; i++) await new Promise((resolve) => setTimeout(resolve, 10))
+    check('session/list：命中后后台向上游刷新一次', upstream.sessionListCalls() === 2)
+    const r3 = await request(gwPort, { path: '/api/session/list', method: 'POST', headers: { cookie: cookieHeader, 'content-type': 'application/json' }, body: listBody('rpc-3') })
+    const d3 = JSON.parse(r3.body)
+    check('session/list：下一次命中已是刷新后的结果', d3.rpcId === 'rpc-3' && d3.result.value.items[0].sessionId === 'call-2')
+    const bad = await request(gwPort, { path: '/api/session/list', method: 'POST', headers: { cookie: cookieHeader, 'content-type': 'application/json' }, body: 'not-json' })
+    check('session/list：非 RPC 信封请求 → 400', bad.status === 400)
+  }
 
   // ── HTML 注入 randomUUID 兜底（insecure context）──
   const page = await request(gwPort, { path: '/page', headers: { cookie: cookieHeader } })

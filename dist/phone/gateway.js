@@ -45,6 +45,8 @@ export const PHONE_COOKIE = 'dshk_phone';
 export const PHONE_VIEW_COOKIE = 'dshk_view';
 /** 小于这个体积不值得压（压完头开销都不够，还多占一次 CPU） */
 const COMPRESS_MIN_BYTES = 1024;
+/** session/list 正常请求体是几百字节的 RPC 信封，超过这个上限直接拒绝 */
+const SESSION_LIST_REQUEST_LIMIT = 64 * 1024;
 /**
  * 值得压的响应类型：文本类（JS/CSS/JSON/SVG/HTML…）。图片/字体/视频本身已压过，
  * 再压只是白烧宿主的 CPU。**text/event-stream 明确排除**：SSE 靠逐条 flush 保实时，
@@ -448,6 +450,133 @@ export function startPhoneGateway({ port, upstreamPort, stateFile = defaultState
             return null;
         return dshSessionCookie({ secret, authority: `127.0.0.1:${upstreamPort}` });
     };
+    // 会话列表：宿主 session/list 每次全量扫描会话日志，会话多时单次要十秒级；
+    // 手机每次打开都拉一次，所以网关缓存上一次成功的 result。命中时按本次 rpcId
+    // 立即返回旧列表，同时后台向上游刷新下一份；只缓存 success，失败不覆盖。
+    const sessionListCache = new Map();
+    const sessionListRefreshing = new Set();
+    const sessionListJson = (buf) => {
+        try {
+            return JSON.parse(buf.toString('utf8'));
+        }
+        catch {
+            return null;
+        }
+    };
+    /** 发一次未压缩的 session/list，收完整上游响应；请求头沿用当前请求（含自铸会话 cookie） */
+    const fetchSessionList = (headers, body) => new Promise((resolve, reject) => {
+        const requestHeaders = { ...headers, 'content-length': String(Buffer.byteLength(body)) };
+        // 入站请求可能是 chunked；改成长度定长后必须摘掉 transfer-encoding，否则上游视为非法请求
+        delete requestHeaders['transfer-encoding'];
+        const up = http.request({
+            host: '127.0.0.1',
+            port: upstreamPort,
+            method: 'POST',
+            path: '/api/session/list',
+            headers: requestHeaders,
+        }, (upRes) => {
+            const chunks = [];
+            upRes.on('data', (chunk) => chunks.push(chunk));
+            upRes.on('end', () => resolve({ status: upRes.statusCode ?? 502, headers: upRes.headers, body: Buffer.concat(chunks) }));
+            upRes.on('error', reject);
+        });
+        up.on('error', reject);
+        up.end(body);
+    });
+    /** 按客户端编码压缩/直出：缓存命中的 JSON 和上游响应共用同一条出口 */
+    const sendBuffered = (req, res, status, headers, body) => {
+        const out = { ...headers };
+        delete out.connection;
+        delete out['keep-alive'];
+        delete out['transfer-encoding'];
+        delete out.etag;
+        const enc = pickEncoding(req.headers['accept-encoding']);
+        if (enc !== null && body.length >= COMPRESS_MIN_BYTES && out['content-encoding'] === undefined) {
+            compressBuffer(enc, body).then((zipped) => {
+                res.writeHead(status, { ...out, 'content-encoding': enc, 'content-length': String(zipped.length), vary: 'accept-encoding' });
+                res.end(zipped);
+            }, () => {
+                res.writeHead(status, { ...out, 'content-length': String(body.length) });
+                res.end(body);
+            });
+            return;
+        }
+        res.writeHead(status, { ...out, 'content-length': String(body.length) });
+        res.end(body);
+    };
+    /** 向上游刷新缓存：同 key 同时只跑一条，失败保留旧值 */
+    const refreshSessionList = (key, headers, body) => {
+        if (sessionListRefreshing.has(key))
+            return;
+        sessionListRefreshing.add(key);
+        void fetchSessionList(headers, body)
+            .then((up) => {
+            if (up.status !== 200)
+                return;
+            const parsed = sessionListJson(up.body);
+            if (parsed?.result?.ok === true)
+                sessionListCache.set(key, parsed.result);
+        })
+            .catch(() => { })
+            .finally(() => { sessionListRefreshing.delete(key); });
+    };
+    /** 手机网关的 session/list 入口：命中立即回缓存并后台刷新，未命中同步上游并落缓存 */
+    const handleSessionList = (req, res, headers) => {
+        const chunks = [];
+        let size = 0;
+        let tooLarge = false;
+        req.on('data', (chunk) => {
+            size += chunk.length;
+            if (size > SESSION_LIST_REQUEST_LIMIT) {
+                tooLarge = true;
+                chunks.length = 0;
+                return;
+            }
+            chunks.push(chunk);
+        });
+        req.on('error', () => res.destroy());
+        req.on('end', () => {
+            if (tooLarge) {
+                res.writeHead(413, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+                res.end('request too large');
+                return;
+            }
+            const bodyText = Buffer.concat(chunks).toString('utf8');
+            let message;
+            try {
+                message = JSON.parse(bodyText);
+            }
+            catch {
+                message = null;
+            }
+            if (message?.type !== 'client-request' || message.method !== 'session/list' || typeof message.rpcId !== 'string') {
+                res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+                res.end('bad request');
+                return;
+            }
+            const key = JSON.stringify(message.payload ?? null);
+            if (sessionListCache.has(key)) {
+                const envelope = JSON.stringify({ type: 'server-response', rpcId: message.rpcId, result: sessionListCache.get(key) });
+                sendBuffered(req, res, 200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }, Buffer.from(envelope, 'utf8'));
+                refreshSessionList(key, headers, bodyText);
+                return;
+            }
+            fetchSessionList(headers, bodyText).then((up) => {
+                const parsed = sessionListJson(up.body);
+                if (up.status === 200 && parsed?.result?.ok === true)
+                    sessionListCache.set(key, parsed.result);
+                sendBuffered(req, res, up.status, up.headers, up.body);
+            }, () => {
+                if (!res.headersSent) {
+                    res.writeHead(502, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+                    res.end('dsh-wangshu phone gateway: upstream unavailable');
+                }
+                else {
+                    res.destroy();
+                }
+            });
+        });
+    };
     /**
      * 组装转发头：Host 改写为回环上游、剥 Origin（fence 视作回环同源）、
      * 剥本网关 Cookie（不把网关令牌漏给上游）、注入 dsh web 会话 Cookie、滤逐跳头。
@@ -529,6 +658,11 @@ export function startPhoneGateway({ port, upstreamPort, stateFile = defaultState
             return;
         }
         const remoteView = parseCookies(req.headers.cookie)[PHONE_VIEW_COOKIE] !== 'desktop';
+        // 手机每次打开页面都会拉一次全量会话列表；命中缓存时不再等宿主全量扫描
+        if (req.method === 'POST' && urlObj.pathname === '/api/session/list') {
+            handleSessionList(req, res, proxyHeaders(req.headers, false));
+            return;
+        }
         const headers = proxyHeaders(req.headers, false);
         const up = http.request({ host: '127.0.0.1', port: upstreamPort, method: req.method, path: req.url, headers }, (upRes) => {
             const out = { ...upRes.headers };
