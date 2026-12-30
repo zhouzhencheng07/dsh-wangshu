@@ -10,7 +10,7 @@ import path from 'node:path'
 
 import zlib from 'node:zlib'
 
-import { startPhoneGateway, phoneAssistScript, PHONE_COOKIE, PHONE_VIEW_COOKIE, lanAddresses, pickEncoding, isCompressibleType, BROTLI_QUALITY, brotliOptions } from '../src/phone/gateway.ts'
+import { startPhoneGateway, dshSessionCookie, phoneAssistScript, PHONE_COOKIE, PHONE_VIEW_COOKIE, lanAddresses, pickEncoding, isCompressibleType, BROTLI_QUALITY, brotliOptions } from '../src/phone/gateway.ts'
 
 let failed = 0
 const check = (label, ok) => {
@@ -211,6 +211,21 @@ try {
   check('Host 重写为回环上游', seen.host === `127.0.0.1:${upstream.port}`)
   check('Origin 已剥离', seen.origin === null)
   check('网关 Cookie 不透传给上游', seen.cookie === null)
+
+  // ── 自铸 cookie：签发时间每次刷新，但 nonce 稳定（宿主按 nonce 认浏览器登录 Peer）──
+  {
+    const secret = crypto.randomBytes(32)
+    const authority = '127.0.0.1:3090'
+    const mint = (issuedAt) => {
+      const header = dshSessionCookie({ secret, authority, issuedAt })
+      const value = header.slice(header.indexOf('=') + 1)
+      return JSON.parse(Buffer.from(value.split('.')[1], 'base64url').toString('utf8'))
+    }
+    const first = mint(1_000)
+    const second = mint(2_000)
+    check('自铸 cookie：nonce 为 16 字节且同 authority 下稳定', Buffer.from(first.nonce, 'base64url').length === 16 && first.nonce === second.nonce)
+    check('自铸 cookie：每次签发仍刷新 issuedAt/expiresAt', first.issuedAt === 1_000 && second.issuedAt === 2_000 && second.expiresAt === 2_000 + 24 * 60 * 60 * 1000)
+  }
 
   // 无效 Cookie → 404
   r = await request(gwPort, { path: '/', headers: { cookie: `${PHONE_COOKIE}=stale-token` } })

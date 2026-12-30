@@ -84,9 +84,10 @@ export interface DshSessionCookieOptions {
 /**
  * 铸造 dsh web 浏览器会话 cookie。算法对齐 @deepseek-ai/dsh-client-connection：
  * 名 = `dsh-auth-<b64url(sha256(authority))>`，值 = `v1.<b64url(payload)>.<b64url(hmac(secret, body))>`，
- * payload = {version:1, authority, issuedAt, expiresAt}。跨度取 1 天：dsh 校验要求
+ * payload = {version:1, authority, issuedAt, expiresAt, nonce}。跨度取 1 天：dsh 校验要求
  * 跨度 ≤ 其 cookieMaxAgeDays 配置（默认 30），而网关每请求现铸（issuedAt≈now），
- * 跨度只影响上限兼容——取 1 天对任何 ≥1 天的配置都成立。
+ * 跨度只影响上限兼容——取 1 天对任何 ≥1 天的配置都成立。nonce 固定由密钥与 authority 派生，
+ * 保证每请求的不同签名在宿主仍归到同一个登录 Peer。
  */
 export declare function dshSessionCookie({ secret, authority, issuedAt, maxAgeMs }: DshSessionCookieOptions): string;
 /** 极简 Cookie 解析（只需要取一个名值对） */

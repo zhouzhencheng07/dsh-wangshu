@@ -350,6 +350,15 @@ function encodeBase64Url(buf: Buffer): string {
   return buf.toString('base64').replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
 }
 
+/**
+ * 网关自铸登录 cookie 的稳定 nonce（16 字节）。宿主按 nonce 识别浏览器登录身份（Peer）；
+ * 若缺失则退回到用签名派生，每次现铸的 issuedAt 不同 → 每次请求都是新身份，
+ * 事件流与回答 POST 会被判为不同 Peer。
+ */
+function dshSessionNonce(secret: Buffer, authority: string): string {
+  return encodeBase64Url(crypto.createHmac('sha256', secret).update(`dsh-wangshu/phone-session\0${authority}`).digest().subarray(0, 16))
+}
+
 export interface DshSessionCookieOptions {
   /** 32 字节 HMAC 原始密钥 */
   secret: Buffer
@@ -362,13 +371,14 @@ export interface DshSessionCookieOptions {
 /**
  * 铸造 dsh web 浏览器会话 cookie。算法对齐 @deepseek-ai/dsh-client-connection：
  * 名 = `dsh-auth-<b64url(sha256(authority))>`，值 = `v1.<b64url(payload)>.<b64url(hmac(secret, body))>`，
- * payload = {version:1, authority, issuedAt, expiresAt}。跨度取 1 天：dsh 校验要求
+ * payload = {version:1, authority, issuedAt, expiresAt, nonce}。跨度取 1 天：dsh 校验要求
  * 跨度 ≤ 其 cookieMaxAgeDays 配置（默认 30），而网关每请求现铸（issuedAt≈now），
- * 跨度只影响上限兼容——取 1 天对任何 ≥1 天的配置都成立。
+ * 跨度只影响上限兼容——取 1 天对任何 ≥1 天的配置都成立。nonce 固定由密钥与 authority 派生，
+ * 保证每请求的不同签名在宿主仍归到同一个登录 Peer。
  */
 export function dshSessionCookie({ secret, authority, issuedAt = Date.now(), maxAgeMs = 24 * 60 * 60 * 1000 }: DshSessionCookieOptions): string {
   const name = 'dsh-auth-' + encodeBase64Url(crypto.createHash('sha256').update(authority).digest())
-  const payload = { version: 1, authority, issuedAt, expiresAt: issuedAt + maxAgeMs }
+  const payload = { version: 1, authority, issuedAt, expiresAt: issuedAt + maxAgeMs, nonce: dshSessionNonce(secret, authority) }
   const body = encodeBase64Url(Buffer.from(JSON.stringify(payload), 'utf8'))
   const value = `v1.${body}.${encodeBase64Url(crypto.createHmac('sha256', secret).update(body).digest())}`
   return `${name}=${value}`
